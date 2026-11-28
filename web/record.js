@@ -3,8 +3,9 @@
 const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 // Discrete inks replace the old blue/purple/green recording colours.
-// The dark surface, spectral alpha, grain and geometry are unchanged.
-const INKS=[[191,46,37],[230,51,32],[247,78,29],[255,118,31],[255,244,206]];
+// The dark surface, spectral pattern, grain and geometry are unchanged.
+const INKS=[[191,46,37],[255,65,44],[255,106,50],[255,157,85],[255,244,206]];
+const INK_OPACITY=[.38,.56,.68,.73,.68];
 export function grooveColor(index,count){return INKS[count<2?2:Math.round(clamp(index/(count-1),0,1)*(INKS.length-1))];}
 export const groovePitch = turns => .36 / (turns + .9);
 
@@ -42,6 +43,7 @@ export async function drawGalaxy(canvas, album) {
   const total=album.tracks.reduce((n,t)=>n+t.duration,0),ends=[];let elapsed=0;
   for(const track of album.tracks){elapsed+=track.duration;ends.push(elapsed/total);}
   const inks=album.tracks.map((_,i)=>grooveColor(i,album.tracks.length));
+  const opacity=album.tracks.map((_,i)=>INK_OPACITY[album.tracks.length<2?2:Math.round(i/(album.tracks.length-1)*(INK_OPACITY.length-1))]);
   const spacing=groovePitch(album.turns);
   // Only the ink changes. Each recording keeps a single colour and its actual
   // breaks and intensity; there is no coloured fill, overlay or gradient.
@@ -54,7 +56,7 @@ export async function drawGalaxy(canvas, album) {
     const progress=clamp((Math.floor((.47-radius)/spacing-angle)+angle)/album.turns,0,1);
     const index=ends.findIndex(end=>progress<end),ink=inks[index<0?inks.length-1:index];
     for(let k=0;k<3;k++)values[i+k]=ink[k];
-    values[i+3] = Math.round(220 * Math.pow(strength, .8));
+    values[i+3] = Math.round(220 * Math.pow(strength, .8)*opacity[index<0?inks.length-1:index]);
   }
   sample.putImageData(pixels, 0, 0);
   canvas.width = canvas.height = side;
@@ -63,7 +65,7 @@ export async function drawGalaxy(canvas, album) {
   // A continuous, evenly lit surface keeps the centre coplanar with the grooves.
   // No radial shadow or inner bloom: those made the label read as a deep well.
   ctx.fillStyle='#201d29';ctx.beginPath();ctx.arc(side/2,side/2,side*.475,0,TAU);ctx.fill();
-  ctx.save();ctx.globalAlpha=.38;ctx.drawImage(source,0,0);ctx.restore();
+  ctx.drawImage(source,0,0);
   ctx.strokeStyle='rgba(177,171,191,.12)';ctx.lineWidth=.65;
   for(let radius=side*.116;radius<side*.474;radius+=5.5){ctx.beginPath();ctx.arc(side/2,side/2,radius,0,TAU);ctx.stroke();}
   const random = randomFor(album.seed), phase = random() * TAU;

@@ -1,15 +1,15 @@
-"""Short active titles grounded in form; album names consider every track."""
-VERSION = 'concise-titles-2'
+"""Short noun-led names; these are editorial choices, not a learned voice."""
+VERSION = 'noun-led-titles-3'
 
 TRACKS = {
-    'weave-and-reprise': ['Hold the Thread', 'Weave Through', 'Come Around', 'Join Again', 'Draw Together', 'Carry On'],
-    'depart-and-return': ['Step Away', 'Find the Way Back', 'Return Changed', 'Let Go', 'Reach Across', 'Come Back'],
-    'circulate-and-transform': ['Trade Places', 'Turn Again', 'Change Shape', 'Shift the Ground', 'Move Through', 'Circle Back'],
-    'conversation-and-return': ['Answer Back', 'Meet Again', 'Trade Places', 'Reach Across', 'Pass It On', 'Follow Through'],
-    'gathering-and-release': ['Gather', 'Open Out', 'Let Go', 'Draw Together', 'Fall Away', 'Make Room'],
-    'crossing-perspectives': ['Cross Paths', 'Shift Focus', 'Move Closer', 'Step Aside', 'Turn Toward', 'Look Back'],
+    'weave-and-reprise': ['Common Ground', 'Familiar Strangers', 'The Same Room', 'Loose Ends', 'Afterimage', 'A Second Skin'],
+    'depart-and-return': ['Elsewhere', 'The Other Side', 'A Little Distance', 'Empty Room', 'Way Home', 'Something Familiar'],
+    'circulate-and-transform': ['Double Exposure', 'Parallax', 'Other Selves', 'Inside Out', 'Orbit', 'Another Body'],
+    'conversation-and-return': ['Between Us', 'Two Voices', 'Side by Side', 'Strange Company', 'Undertone', 'Shared Air'],
+    'gathering-and-release': ['Open Water', 'Under the Surface', 'Loose Dust', 'The Clearing', 'Thin Air', 'Afterglow'],
+    'crossing-perspectives': ['Passing Light', 'Blind Spot', 'Two Windows', 'In Between', 'Shadows', 'Side Streets'],
 }
-FALLBACK = ['Follow the Sound', 'Move On', 'Draw Near', 'Break Away', 'Hold On', 'Branch Out', 'Pull Apart', 'Stretch Out', 'Pass Through', 'Turn In', 'Lead On', 'Keep Moving', 'Rise Together', 'Drift Apart', 'Wait Here', 'Flow Back']
+FALLBACK = ['Night Glass', 'Low Tide', 'Still Life', 'Edge of Sleep', 'Warm Static', 'A Place Nearby', 'Faint Lines', 'Soft Focus', 'Daydream', 'Half Light', 'Another Room', 'Overtones', 'The Space Between', 'Almost Home', 'A Quiet Corner', 'Open Sky']
 
 
 def title_for(report, rng, used=()):
@@ -18,16 +18,17 @@ def title_for(report, rng, used=()):
     if not available:available=[t for t in dict.fromkeys([t for rows in TRACKS.values() for t in rows]+FALLBACK) if t not in used]
     if not available:raise ValueError('No distinct concise title remains.')
     title=str(rng.choice(available))
-    report['title_basis']={'version':VERSION,'arc':arc,'scope':'track','meaning':'Editorial title of the saved form; not a learned interpretation or a claim about recording location.'}
+    report['title_basis']={'version':VERSION,'arc':arc,'scope':'track','style':'Mix images, feelings and short concepts according to the track; mainly nouns and short phrases.',
+        'meaning':'Editorial association with the saved form; not a learned artist voice or a claim about the recording location.'}
     return title
 
 
 def album_title(reports, rng):
     arcs=[r.get('process') for r in reports]
     recurring=sum(r.get('plan',{}).get('development',{}).get('mode')=='motivic' for r in reports)
-    candidates=['Trace the Flow','Follow the Sound','Cross Currents','Move Together','Change Shape']
-    if recurring>len(reports)/2:candidates=['Carry the Thread','Keep Returning','Weave Together','Find the Way','Keep Circling']
+    candidates=['Between Days','Passing Hours','No Fixed Place','Two Sides','Open Space']
+    if recurring>len(reports)/2:candidates=['Other Rooms','A Familiar Place','Near and Far','Inner Weather','The Returning Tide']
     used={r.get('title') for r in reports}
     title=str(rng.choice([t for t in candidates if t not in used]))
-    basis={'version':VERSION,'scope':'whole-album','tracks_considered':len(reports),'forms':arcs,'recurring_theme_tracks':recurring}
+    basis={'version':VERSION,'scope':'whole-album','tracks_considered':len(reports),'forms':arcs,'recurring_theme_tracks':recurring,'style':'noun-led phrases'}
     return title,basis

@@ -48,9 +48,10 @@ body.listening-page {
 .listening-page #needle i { position:absolute; left:50%; top:100%; width:21px; height:6px; margin:-3px 0 0 -10.5px; border-radius:50%; background:#ff7a5c; clip-path:none; filter:blur(5px); }
 .listening-page #enlarge { position:static; flex:none; width:30px; height:30px; color:#a09ba5; background:transparent; border:1px solid #ffffff20; border-radius:2px; font-size:22px; }
 .listening-strip { width:calc(100% - 48px); margin:8px auto 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,560px) minmax(0,1fr); align-items:center; gap:24px; text-align:left; }
-.listening-page .now-hearing { display:flex; align-items:baseline; gap:10px; flex:1; min-width:0; font-size:11px; margin:0; line-height:1.5; min-height:0; }
+.listening-page .now-hearing { display:flex; align-items:baseline; align-self:start; gap:10px; flex:1; min-width:0; font-size:11px; margin:6px 0 0; line-height:1.5; min-height:0; }
 .listening-page .now-hearing b { font-weight:400; color:#c3bdc2; margin:0; flex:none; white-space:nowrap; }
-#heard { color:#aaa3ae; font-size:11px; line-height:1.5; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#heard { color:#aaa3ae; font-size:11px; line-height:1.5; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+#heard ul { list-style:none; padding:0; margin:0; display:grid; gap:4px; }
 .record-meta { display:flex; align-items:center; justify-content:flex-end; gap:16px; min-width:0; }
 .listening-page .share { justify-content:flex-end; margin:0; font-size:11px; white-space:nowrap; }
 .listening-page .share button { color:var(--link); padding:4px 0; }

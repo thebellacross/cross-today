@@ -137,6 +137,9 @@ def plan_composition(snapshot,seed,seconds,settings,context='open',family=None,a
     p['replay']={'engine_ref':settings.get('engine_ref'),'engine_hash':digest({f.name:file_hash(f) for f in sorted((ROOT/'music').glob('*.py'))}),'numpy':np.__version__,'configuration':settings,'model_version':settings.get('model_version')}
     p['plan_id']=digest(p)
     from .development import arrange
+    if settings.get('development',{}).get('mode')=='motivic':
+        from .motifs import arrange as motifs
+        return motifs(p,snapshot,settings,analysis)
     if settings.get('development',{}).get('mode')=='story':
         from .story import arrange as story
         return story(p,snapshot,settings,analysis)

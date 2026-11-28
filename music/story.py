@@ -182,8 +182,11 @@ def arrange(plan, snapshot, settings, analysis=None):
 def change(parent, action, target, seed, snapshot, locks=None):
     from .plan import rng_for, finish_mutation
     p = copy.deepcopy(parent); locked = copy.deepcopy(locks or parent['locks']); p['locks'] = locked
-    if p.get('development', {}).get('mode') != 'story':
+    if p.get('development', {}).get('mode') not in ('story','motivic'):
         raise ValueError('This comparison needs a new phrase-story plan.')
+    if p['development']['mode']=='motivic':
+        from .motifs import ACTIONS as motif_actions
+        if action not in motif_actions:raise ValueError('Keep the saved theme identity and ensemble timing in this comparison.')
     e = next(v for v in p['events'] if v['event_id'] == target); changed = [target]
     section = next(s for s in p['sections'] if s['section_id'] == e['section_id'])
     analysis = p['musical_analysis']['materials']; clips = snapshot['clips']

@@ -49,8 +49,8 @@ try{
   await jcall(`/internal/jobs/${first.id}/failed`,'POST',{run:'one'},'run');
   job=await jcall(`/internal/jobs/${first.id}/claim`,'POST',{run:'two'},'run');assert.equal(job.seed,first.seed);assert.deepEqual(job.sources,first.sources);
   assert.equal((await call('/public/current','GET',undefined,null)).status,404);
-  const publish=async(day,existing)=>{
-    const queued=existing||await jcall('/api/generate','POST',{day});const job=await jcall(`/internal/jobs/${queued.id}/claim`,'POST',{run:existing?'two':day},'run');const manifest={...fixture,id:job.id,day,seed:job.seed,final:false};
+  const publish=async(day,existing,extra={})=>{
+    const queued=existing||await jcall('/api/generate','POST',{day});const job=await jcall(`/internal/jobs/${queued.id}/claim`,'POST',{run:existing?'two':day},'run');const manifest={...fixture,id:job.id,day,seed:job.seed,final:false,...extra};
     await jcall(`/internal/permanent/catalog/${job.id}/cover-small.jpg`,'PUT',readFileSync('output/validation/cover-small.jpg'),'run');
     await jcall(`/internal/jobs/${job.id}/ready`,'POST',{run:job.run,album:manifest},'run');
     if(existing){await jcall(`/internal/jobs/${job.id}/failed`,'POST',{run:job.run},'run');const resumed=await jcall('/api/generate','POST',{day});assert.equal(resumed.status,'ready');assert.equal(resumed.seed,job.seed);assert.deepEqual(resumed.album,manifest);}
@@ -117,6 +117,27 @@ try{
   assert.ok((await jcall('/internal/cleanup','GET',undefined,'run')).includes('album-2026-11-20'));await jcall('/internal/cleanup','POST',{id:'album-2026-11-20'},'run');
   assert.equal((await call('/media/album-2026-11-20/01.mp3','GET',undefined,null)).status,404);
   const retainedListening=await call(`/api/studio/media/${fullTrack.id}/c0.mp3`,'GET',undefined,'admin',{Range:'bytes=0-31'});assert.equal(retainedListening.status,206);assert.deepEqual(new Uint8Array(await retainedListening.arrayBuffer()),new Uint8Array(copied.subarray(0,32)));}
+  // Future editions retain full plans privately; the public score remains a
+  // listener projection, including when requested with a Range header.
+  const replay=Buffer.from(JSON.stringify({private:'REPLAY_PRIVATE_SENTINEL',tracks:JSON.parse(readFileSync('output/validation/score.json')).tracks}));
+  const replayKey='replays/album-2026-11-23.json',replayMeta={key:replayKey,bytes:replay.length,sha256:createHash('sha256').update(replay).digest('hex')};
+  await jcall('/internal/permanent/'+replayKey,'PUT',replay,'run');
+  const privateManifest=await publish('2026-11-23',null,{private_replay:replayMeta,config:'PRIVATE_CONFIG_SENTINEL'});
+  for(const endpoint of ['/internal/permanent/'+replayKey,'/internal/cache/'+'a'.repeat(64)+'/manifest.json','/internal/jobs/'+privateManifest.id]){
+    assert.equal((await call(endpoint,'GET',undefined,null)).status,403);
+    assert.equal((await call(endpoint,'GET',undefined,'admin')).status,403);
+  }
+  const visible=await jcall('/public/current','GET',undefined,null);assert.ok(!JSON.stringify(visible).includes('private_replay'));assert.ok(!JSON.stringify(visible).includes('PRIVATE_CONFIG_SENTINEL'));
+  const visibleScore=await jcall(`/media/${privateManifest.id}/score.json`,'GET',undefined,null,{Range:'bytes=0-999999'});
+  assert.ok(visibleScore.tracks[0].events[0].name);assert.ok(visibleScore.tracks.every(t=>!t.plan&&!t.model&&!t.selection));
+  assert.equal((await call(`/media/${privateManifest.id}/.replay.json`,'GET',undefined,null)).status,404);
+  const replayTask=await jcall('/api/studio/from-daily','POST',{request_id:'private-replay-fixture',profile_id:'open',album:privateManifest.id,track:1});
+  const pinned=`/internal/studio/tasks/${replayTask.id}/daily-score`;
+  assert.equal((await call(pinned,'GET',undefined,'run')).status,404);
+  await jcall(`/internal/studio/tasks/${replayTask.id}/claim`,'POST',{run:'private-replay'},'run');
+  const privateResponse=await call(pinned,'GET',undefined,'run');assert.equal(privateResponse.status,200);assert.equal(privateResponse.headers.get('Cache-Control'),'private, no-store');assert.deepEqual(Buffer.from(await privateResponse.arrayBuffer()),replay);
+  const slice=await call(pinned,'GET',undefined,'run',{Range:'bytes=0-31'});assert.equal(slice.status,206);assert.deepEqual(Buffer.from(await slice.arrayBuffer()),replay.subarray(0,32));
+  await jcall('/internal/permanent/'+replayKey,'PUT',Buffer.from('wrong replay'),'run');assert.equal((await call(pinned,'GET',undefined,'run')).status,409);
   if(free){assert.ok(github.privateRedirects>0);const boundary=await call(`/api/exports/${edition.id}?download=1`,'GET',undefined,'admin',{Range:`bytes=${8*1024*1024-16}-${8*1024*1024+15}`});assert.equal(boundary.status,206);assert.deepEqual(new Uint8Array(await boundary.arrayBuffer()),new Uint8Array(32).fill(37));assert.ok(!JSON.stringify(await jcall('/public/selected','GET',undefined,null)).includes('private-fixture'));github.private=false;assert.equal((await call('/internal/cache/'+'a'.repeat(64)+'/manifest.json','PUT',new Uint8Array([1,2]),'run')).status,409);}
   console.log((free?'FREE GITHUB BACKEND ':'R2 BACKEND ')+ 'PASS: authentication, CSRF, explicit empty-source error, config/note/playlist concurrency, resumable upload identity, job and copy deduplication, retry snapshot, atomic publication, Range/CORS, permanent Selected after cleanup, multipart export with private cache policy, durable export history and failed-day recovery.');
 }finally{await mf.dispose();}

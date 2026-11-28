@@ -1,6 +1,7 @@
 import {handleStudio,preferenceSnapshot,dispatchStudio,queuePreparation} from './studio.js';
 import {SignJWT, jwtVerify} from 'jose';
 import defaults from '../../config.json';
+import {publicScore,publicProvenance,editionTitles} from '../../web/public-data.js';
 import {GitHubBucket, reserveWrite} from './storage.js';
 import {localClock,validDay,plan,retryable,safeHash,safeAsset,mime,eligibleForCleanup} from './logic.js';
 
@@ -12,8 +13,16 @@ const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SH
 async function same(a,b) { return a&&b && (await hash(encoder.encode(a)))===(await hash(encoder.encode(b))); }
 function publicAlbum(a,origin) {
   if (!a) return null;
+  a=editionTitles(a);
   const base=`${origin}/media/${a.id}/`;
-  return {...a,tracks:a.tracks.map(t=>({...t,src:base+t.src,wav:base+t.wav})),cover:base+a.cover,cover_small:base+a.cover_small,banner:base+a.banner,score:base+a.score,downloads:Object.fromEntries(Object.entries(a.downloads).map(([k,v])=>[k,base+v]))};
+  const keys=['schema','id','day','catalog','number','title','title_revision','artist','duration','palette','turns','seed','final','last_odds'];
+  return {...Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]])),
+    tracks:a.tracks.map(t=>({n:t.n,title:t.title,duration:t.duration,src:base+t.src,wav:base+t.wav})),
+    cover:base+a.cover,cover_small:base+a.cover_small,banner:base+a.banner,score:base+a.score,
+    assets:Object.fromEntries(Object.entries(a.assets||{}).filter(([k])=>/\.(png|jpg|webp|mp3|wav)$/.test(k))),
+    rules:{timezone:a.rules.timezone,publish_hour:a.rules.publish_hour,keep_releases:a.rules.keep_releases,random_end:a.rules.random_end},
+    credits:'Recordings and artistic direction by CROSS. Composed from the artist’s own sound collection.',
+    downloads:Object.fromEntries(Object.entries(a.downloads).map(([k,v])=>[k,base+v]))};
 }
 async function adminAuth(request,env) {
   const bearer=request.headers.get('Authorization')?.replace(/^Bearer /,'');
@@ -173,7 +182,7 @@ export class Coordinator {
     }
     if(p==='/public/current'){const current=await this.store.get('current');return json(publicAlbum(current,origin),current?200:404);}
     if(p.startsWith('/public/album/')){const jobId=p.slice('/public/album/'.length);if(!/^album-\d{4}-\d{2}-\d{2}$/.test(jobId))return json({error:'Not found'},404);const j=await this.store.get('job:'+jobId);return j?.status==='published'?json(publicAlbum(j.album,origin)):json({error:'Edition unavailable'},404);}
-    if(p==='/public/catalog')return json((await this.list('catalog:')).sort((a,b)=>b.day.localeCompare(a.day)).map(c=>({...c,cover:`${origin}/catalog/${c.id}/cover-small.jpg`})));
+    if(p==='/public/catalog')return json((await this.list('catalog:')).sort((a,b)=>b.day.localeCompare(a.day)).map(c=>({...editionTitles(c),cover:`${origin}/catalog/${c.id}/cover-small.jpg`})));
     if(p==='/public/selected')return json((await this.list('selection:')).filter(x=>x.status==='ready').map(x=>({id:x.id,title:x.track.title,duration:x.track.duration,src:`${origin}/selected/${x.id}/track.mp3`,wav:`${origin}/selected/${x.id}/track.wav?download=1`,cover:`${origin}/selected/${x.id}/cover.png`})));
     let match;
     if((match=p.match(/^\/catalog\/(album-\d{4}-\d{2}-\d{2})\/(cover-small\.jpg)$/)))return serveObject(this.permanent,`catalog/${match[1]}/${match[2]}`,request,match[2]);
@@ -184,6 +193,13 @@ export class Coordinator {
     if((match=p.match(/^\/media\/(album-\d{4}-\d{2}-\d{2})\/([^/]+)$/))) {
       const [,jobId,name]=match;const j=await this.store.get('job:'+jobId);
       if(j?.status!=='published'||!safeAsset(name)||!j.album?.assets[name])return json({error:'This daily edition is no longer available.'},404);
+      if(['score.json','provenance.json'].includes(name)){
+        const source=await fetch(`https://github.com/${this.env.GITHUB_REPOSITORY}/releases/download/${jobId}/${name}`);
+        if(!source.ok)return json({error:'Listening notes unavailable'},502);
+        const data=await source.json(),album=editionTitles(j.album);
+        const response=json(name==='score.json'?publicScore(data,album):publicProvenance(data,album));
+        return method==='HEAD'?new Response(null,response):response;
+      }
       const range=request.headers.get('Range');if(range&&!/^bytes=\d*-\d*$/.test(range))return new Response(null,{status:416});
       const r=await fetch(`https://github.com/${this.env.GITHUB_REPOSITORY}/releases/download/${jobId}/${name}`,{method,headers:range?{Range:range}:{},redirect:'follow'});
       if(!r.ok)return new Response(null,{status:r.status===416?416:r.status===404?404:502,headers:r.status===416?{'Content-Range':r.headers.get('Content-Range')||''}:{}});
@@ -349,7 +365,7 @@ export class Coordinator {
       if(match[2]==='complete'&&method==='POST'){const parts=(await this.list(`object-part:${u.id}:`)).sort((a,b)=>a.partNumber-b.partNumber);if(parts.reduce((n,p)=>n+p.bytes,0)!==u.bytes||parts.some((p,i)=>p.partNumber!==i+1))return json({error:'Object incomplete'},409);if(!await this.permanent.head(u.key))await upload.complete(parts.map(({partNumber,etag})=>({partNumber,etag})));u.done=true;await this.store.put('object-upload:'+u.id,u);return json({ok:true});}
     }
     if((match=p.match(/^\/internal\/permanent\/(lab\/[0-9a-f-]{36}\/[a-z0-9.-]+)$/))&&['GET','HEAD'].includes(method))return privateObject(this.permanent,match[1],request,match[1]);
-    if((match=p.match(/^\/internal\/permanent\/((?:catalog\/album-\d{4}-\d{2}-\d{2}\/cover-small\.jpg)|(?:selected\/[0-9a-f-]{36}\/(?:track\.(?:wav|mp3)|cover\.png|provenance\.json|credits\.txt))|(?:exports\/[0-9a-f-]{36}\/release(?:-\d{2,4})?\.zip)|(?:snapshots\/album-\d{4}-\d{2}-\d{2}\.json))$/))) {
+    if((match=p.match(/^\/internal\/permanent\/((?:catalog\/album-\d{4}-\d{2}-\d{2}\/cover-small\.jpg)|(?:selected\/[0-9a-f-]{36}\/(?:track\.(?:wav|mp3)|cover\.png|provenance\.json|credits\.txt))|(?:exports\/[0-9a-f-]{36}\/release(?:-\d{2,4})?\.zip)|(?:(?:snapshots|replays)\/album-\d{4}-\d{2}-\d{2}\.json))$/))) {
       if(method==='PUT'){await this.permanent.put(match[1],request.body,{httpMetadata:{contentType:mime(match[1])}});return json({ok:true});}
       if(['GET','HEAD'].includes(method))return privateObject(this.permanent,match[1],request,match[1]);
     }

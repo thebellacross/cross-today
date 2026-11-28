@@ -1,0 +1,46 @@
+import json
+import zipfile
+from pathlib import Path
+from test_story import recordings
+from music.common import config,file_hash
+from music.album import create_album
+from music.public_data import score
+from music.titles import title_for,album_title
+import numpy as np
+
+
+def test_album_exports_keep_full_replay_private_and_names_independent(recordings,tmp_path):
+    snapshot,cache,g,analysis=recordings
+    settings={**config(),'generation':{**g,'tracks':[3,3],'track_count_weights':[1],'candidate_count':1,'pure_day_probability':0,'renderer':'composition'},'engine_ref':'engine-v20'}
+    folder=tmp_path/'release'
+    folder.mkdir();(folder/'private-notes.json').write_text('UNRELATED_PRIVATE_SENTINEL')
+    result=create_album(snapshot,cache,folder,120,'2026-11-29',13,settings=settings,short=8,
+        preference={'profile':{'id':'SECRET_PROFILE_SENTINEL','revision':7,'rules':{'development':{'mode':'motivic'}}}})
+    assert result['title'] not in [t['title'] for t in result['tracks']]
+    assert len({t['title'] for t in result['tracks']})==3
+    assert result['private_replay']['sha256']==file_hash(folder/'.replay.json')
+    assert 'SECRET_PROFILE_SENTINEL' in (folder/'.replay.json').read_text()
+    assert '.replay.json' not in result['assets']
+    assert 'private-notes.json' not in result['assets']
+    for name in ('album.json','score.json','provenance.json'):
+        text=(folder/name).read_text()
+        assert not any(word in text for word in ('SECRET_PROFILE_SENTINEL','private_replay','model_version','selection','configuration','feedback'))
+    public=json.loads((folder/'score.json').read_text())
+    assert all(t['events'] and t['arrangement']['mode']=='motivic' for t in public['tracks'])
+    assert score(public)==public
+    for name in result['downloads'].values():
+        with zipfile.ZipFile(folder/name) as z:
+            assert '.replay.json' not in z.namelist()
+            for n in ('score.json','provenance.json'):
+                assert 'SECRET_PROFILE_SENTINEL' not in z.read(n).decode()
+
+
+def test_titles_do_not_repeat_a_shared_prefix_or_copy_first_track():
+    rng=np.random.default_rng(4);reports=[]
+    for i in range(30):
+        r={'process':'weave-and-reprise','plan':{'development':{'mode':'motivic'}}}
+        r['title']=title_for(r,rng,[x['title'] for x in reports]);reports.append(r)
+    assert len({r['title'] for r in reports})==30
+    assert all(len(r['title'].split())<=5 for r in reports)
+    title,basis=album_title(reports,rng)
+    assert title not in [r['title'] for r in reports] and basis['tracks_considered']==30

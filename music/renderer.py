@@ -27,6 +27,19 @@ def read_window(x,positions,window):
     if fade:
         w=np.linspace(0,1,fade)[:,None];fragment=fragment[fade:].copy();fragment[-fade:]=x[b-fade:b]*(1-w)+x[a:a+fade]*w
     return read_at(fragment,positions)
+def read_cycle(x,positions,window,cycle):
+    """A short motif can have a written rest before its next shared cycle."""
+    if not window['repeat']:return read_window(x,positions,window)
+    if not isinstance(cycle,int) or cycle<1:raise ValueError('Invalid motif cycle.')
+    length=window['end_frame']-window['start_frame']-window['crossfade_frames']
+    if cycle<length:raise ValueError('Motif cycle truncates the saved phrase.')
+    phase=positions%cycle;valid=phase<length;y=np.zeros((len(positions),2))
+    y[valid]=read_window(x,phase[valid],window)
+    # A short one-shot returns to silence, not to a hard repeating cut.
+    if cycle>length:
+        fade=min(256,max(1,length//10));envelope=np.minimum(1,np.minimum(phase/fade,(length-phase)/fade))
+        y*=np.maximum(0,envelope)[:,None]
+    return y
 def convolve(x,ir):
     n=len(x)+len(ir)-1;size=1<<(n-1).bit_length()
     return np.column_stack([np.fft.irfft(np.fft.rfft(x[:,c],size)*np.fft.rfft(ir,size),size)[:n] for c in range(2)])
@@ -70,7 +83,8 @@ def render_event(e,clips,cache,sr,processed=True,audit=None):
     if tech=='reverse':positions=start-np.arange(n)*p['speed']
     if tech=='varispeed':positions=start+np.cumsum(p['speed']*2**(control*.6))
     if tech=='playhead':positions=(control+1)*.5*(len(x)-1)
-    dry=read_window(x,positions,p['read_window']) if p.get('read_window') else read_at(x,positions);y=dry.copy();input_audio=dry
+    reader=lambda positions:read_cycle(x,positions,p['read_window'],p['cycle_frames']) if p.get('cycle_frames') else read_window(x,positions,p['read_window']) if p.get('read_window') else read_at(x,positions)
+    dry=reader(positions);y=dry.copy();input_audio=dry
     if tech=='phrase':
         y=np.zeros((n,2))
         for piece in p['phrases']:
@@ -85,8 +99,8 @@ def render_event(e,clips,cache,sr,processed=True,audit=None):
     elif tech in ('loop','hits'):
         period=p['period_frames'];fragment=x[start:start+period]
         if len(fragment)!=period:raise ValueError('Recorded loop range exceeds cached source.')
-        y=read_window(x,np.arange(n)*(1+p['phase_creep']),p['read_window']) if p.get('read_window') else read_at(fragment,np.arange(n)*(1+p['phase_creep']));input_audio=y.copy()
-        if tech=='hits':y*=np.array(p['hits_mask'])[(np.arange(n)//period)%len(p['hits_mask'])][:,None]
+        y=reader(np.arange(n)*(1+p['phase_creep'])) if p.get('read_window') else read_at(fragment,np.arange(n)*(1+p['phase_creep']));input_audio=y.copy()
+        if tech=='hits':y*=np.array(p['hits_mask'])[(np.arange(n)//p.get('cycle_frames',period))%len(p['hits_mask'])][:,None]
     elif tech in ('spectral','cross','freeze','weather'):
         wet=np.column_stack([spectral(dry[:,i],control,tech,rng_for(p['spectral_seed']),sr) for i in range(2)]);y=(1-p['wet'])*dry+p['wet']*wet
     elif tech=='mosaic':
@@ -160,7 +174,7 @@ def render_plan(plan,snapshot,cache,stems=False):
             'name':e['source']['name'],'tags':e['source']['tags'],'source_hash':e['source_hash'],'clip_id':e['source_id'],'segment_start':e['source']['start_frame']/sr,'segment_end':e['source']['end_frame']/sr,'source_preparation':clip.get('preparation'),'source_time_domain':'prepared' if clip.get('preparation') else 'original','technique':e['transform']['technique'],
             'gain':e['gain'],'pan':e['pan'],'automation':e.get('automation'),'motif_id':e.get('motif_id'),'source_offset_frame':e['transform']['offset_frame'],'speed':1+e['transform']['phase_creep'] if e['transform']['technique'] in ('loop','hits') else e['transform']['speed'],
             'operations':[o['kind'] for o in e['transform']['operations']],'data_family':'seeded control','channel_policy':SUPPORT[e['transform']['technique']], 'processed_features':summary(measure),'feature_frames':measure,'stem_hash':hashlib_array(y[:size]),'activity':activity(y[:size],sr),'input_activity':activity(render_event(e,clips,cache,sr,'input'),sr)})
-        if plan.get('development',{}).get('mode')=='story':
+        if plan.get('development',{}).get('mode') in ('story','motivic'):
             window=e['transform']['read_window']
             reports[-1].update(segment_start=(e['source']['start_frame']+window['start_frame'])/sr,
                                segment_end=(e['source']['start_frame']+window['end_frame'])/sr,

@@ -2,6 +2,10 @@
 // A fixed seed scatters dust over that image; no audio or source files are altered.
 const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+// Discrete inks replace the old blue/purple/green recording colours.
+// The dark surface, spectral alpha, grain and geometry are unchanged.
+const INKS=[[191,46,37],[230,51,32],[247,78,29],[255,118,31],[255,244,206]];
+export function grooveColor(index,count){return INKS[count<2?2:Math.round(clamp(index/(count-1),0,1)*(INKS.length-1))];}
 export const groovePitch = turns => .36 / (turns + .9);
 
 export function recordPoint(clientX, clientY, bounds, tilt, centerY=bounds.height/2) {
@@ -35,14 +39,21 @@ export async function drawGalaxy(canvas, album) {
   const pixels = sample.getImageData(0, 0, side, side), values = pixels.data;
   const paper = album.palette.at(-1).match(/[\da-f]{2}/gi).map(c => parseInt(c,16));
   const strengths = new Float32Array(side * side);
-  // Remove the original paper, retain spectral intensity, and lift its own hues.
+  const total=album.tracks.reduce((n,t)=>n+t.duration,0),ends=[];let elapsed=0;
+  for(const track of album.tracks){elapsed+=track.duration;ends.push(elapsed/total);}
+  const inks=album.tracks.map((_,i)=>grooveColor(i,album.tracks.length));
+  const spacing=groovePitch(album.turns);
+  // Only the ink changes. Each recording keeps a single colour and its actual
+  // breaks and intensity; there is no coloured fill, overlay or gradient.
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const i = (y * side + x) * 4, radius = Math.hypot(x / side - .5, y / side - .5);
     if (radius < .109 || radius > .477) { values[i+3] = 0; continue; }
     const strength = clamp(Math.max(paper[0]-values[i], paper[1]-values[i+1], paper[2]-values[i+2]) / 220 - .035, 0, 1);
     strengths[y * side + x] = strength;
-    const peak = Math.max(values[i], values[i+1], values[i+2], 1);
-    for (let k=0; k<3; k++) values[i+k] = Math.round(255 * (.28 + .72 * values[i+k] / peak));
+    const angle=(Math.atan2(x/side-.5,-(y/side-.5))/TAU+1)%1;
+    const progress=clamp((Math.floor((.47-radius)/spacing-angle)+angle)/album.turns,0,1);
+    const index=ends.findIndex(end=>progress<end),ink=inks[index<0?inks.length-1:index];
+    for(let k=0;k<3;k++)values[i+k]=ink[k];
     values[i+3] = Math.round(220 * Math.pow(strength, .8));
   }
   sample.putImageData(pixels, 0, 0);
@@ -69,7 +80,7 @@ export async function drawGalaxy(canvas, album) {
     const px=x+(random()-.5)*4,py=y+(random()-.5)*4;
     ctx.fillRect(px,py,size,size);
     if(strength>.4 && random()>.998) {
-      ctx.fillStyle=`rgba(242,235,255,${alpha*.75})`;
+      ctx.fillStyle=`rgba(255,243,224,${alpha*.75})`;
       ctx.fillRect(x-2,y,5,.6);ctx.fillRect(x,y-2,.6,5);
     }
   }

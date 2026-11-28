@@ -27,7 +27,7 @@ def generate(snapshot,cache,seed,seconds,settings,model=None,profile=None):
     settings['development']=copy.deepcopy(profile.get('rules',{}).get('development',{'mode':'off'}))
     settings['model_version']={'id':model['id'] if model else None,'profile_id':profile.get('id'),'profile_revision':profile.get('revision',0)}
     from .musical import materials
-    analysis=materials(snapshot,cache) if settings['development'].get('mode')=='story' else None
+    analysis=materials(snapshot,cache) if settings['development'].get('mode') in ('story','motivic') else None
     base=plan_composition(snapshot,seed,seconds,settings,context=profile.get('id','open'),analysis=analysis)
     from .preference import constrain
     constrain(base,profile.get('rules',{}))
@@ -55,7 +55,7 @@ def experiment(snapshot,cache,folder,request,settings,model=None,parent=None):
     g['development']=copy.deepcopy(profile.get('rules',{}).get('development',{'mode':'off'}))
     g['engine_ref']=settings['engine_ref'];g['model_version']={'id':model['id'] if model else None,'profile_id':profile['id'],'profile_revision':profile.get('revision',0)}
     from .musical import materials
-    analysis=materials(snapshot,cache) if parent is None and g['development'].get('mode')=='story' else None
+    analysis=materials(snapshot,cache) if parent is None and g['development'].get('mode') in ('story','motivic') else None
     parent=parent or plan_composition(snapshot,seed,request.get('seconds',36),g,context=profile['id'],analysis=analysis)
     parent=copy.deepcopy(parent);origin_id=parent.get('plan_id');parent.setdefault('origin_replay',copy.deepcopy(parent.get('replay')))
     # A new operation can require a newer renderer than the inherited source
@@ -147,7 +147,7 @@ def cloud_task(cloud,task_id):
             cache=ROOT/'.cache/audio';parent=None;expected_parent_hash=None
             if task.get('parent_daily'):
                 origin=task['parent_daily'];manifest=task['source_manifest'];blob=cloud.api('/internal/permanent/snapshots/'+origin['album']+'.json');snapshot=json.loads(blob) if isinstance(blob,bytes) else blob
-                score=json.loads(cloud.download_generated(origin['album'],'score.json',manifest['assets']['score.json']));track=next(t for t in score['tracks'] if t['n']==origin['track']);parent=track.get('plan')
+                score=json.loads(cloud.download_generated(origin['album'],'score.json',manifest.get('private_replay') or manifest['assets']['score.json']));track=next(t for t in score['tracks'] if t['n']==origin['track']);parent=track.get('plan')
                 if not parent:raise ValueError('Legacy summary has no composition plan')
                 expected_parent_hash=manifest['assets'][next(t for t in manifest['tracks'] if t['n']==origin['track'])['wav']]['sha256'];task['wave_rate']=48000;cloud.restore_snapshot(snapshot,cache)
             elif task.get('parent'):

@@ -1,8 +1,8 @@
 import {$,time,get,loadAlbum,artist,element,local} from './client.js';
-import {loadRecord,grooveProgress} from './record.js?v=scratch-1';
-import {recordView,reduced} from './record-boot.js?v=scratch-1';
+import {loadRecord,grooveProgress} from './record.js?v=warm-inks-1';
+import {recordView,reduced} from './record-boot.js?v=warm-inks-1';
 import {TrackPicker} from './track-picker.js';
-import {renderScore} from './score-view.js?v=story-1';
+import {renderScore} from './score-view.js?v=motifs-1';
 import {ScratchAudio,SCRATCH_SECONDS_PER_TURN} from './scratch-audio.js';
 const audio=$('audio'),record=$('record');
 const scratch=new ScratchAudio(audio);
@@ -31,7 +31,17 @@ function update(){
   $('play').classList.toggle('playing',isPlaying());$('play').setAttribute('aria-label',isPlaying()?'Pause':'Play');$('sticky-play').textContent=isPlaying()?'Ⅱ':'▶';
   $('sticky').hidden=playerVisible||!engaged;
   document.querySelectorAll('.track-play').forEach((e,k)=>{const playing=k===index&&isPlaying();e.textContent=playing?'Ⅱ':'▶';e.setAttribute('aria-label',`${playing?'Pause':'Play'} ${album.tracks[k].title}`);});
-  if(score&&engaged){$('hearing').hidden=false;const events=score.tracks[index]?.events.filter(e=>position>=e.start&&position<(e.active_until??e.start+e.duration)&&e.gain>=.0158).sort((a,b)=>b.gain-a.gain)||[];const labels=[...new Set(events.map(e=>`${e.name} · ${e.technique}`))].slice(0,5);const text=labels.join(' / ')||'between sounds';if($('heard').textContent!==text){$('heard').textContent=text;$('heard').title=text;}}
+  if(score&&engaged){
+    $('hearing').hidden=false;
+    const events=score.tracks[index]?.events.filter(e=>position>=e.start&&position<(e.active_until??e.start+e.duration)&&e.gain>=.0158).sort((a,b)=>b.gain-a.gain)||[];
+    const labels=[...new Set(events.map(e=>`${e.name} · ${e.technique}`))];
+    const key=JSON.stringify(labels),heard=$('heard');
+    if(heard.dataset.sources!==key){
+      heard.dataset.sources=key;heard.replaceChildren();
+      if(labels.length){const list=element('ul',{'aria-label':'Sound sources'});for(const label of labels)list.append(element('li',{},label));heard.append(list);}
+      else heard.textContent='between sounds';
+    }
+  }
   if('mediaSession'in navigator&&audio.duration&&Number.isFinite(audio.duration)){try{navigator.mediaSession.playbackState=isPlaying()?'playing':'paused';navigator.mediaSession.setPositionState({duration:audio.duration,position:Math.min(position,audio.duration),playbackRate:1});}catch{}}
 }
 function loop(){update();if(recordHovered&&!drag&&!audio.paused&&performance.now()-lastWarm>900){lastWarm=performance.now();warmScratch();}if(!audio.paused||drag)frame=requestAnimationFrame(loop);}
@@ -110,7 +120,7 @@ async function init(){
   $('sticky-cover').src=album.cover_small;
   loadRecord($('grooves'),album).catch(()=>announce('The record image could not be loaded. Audio playback is still available; refresh to try the image again.'));
   $('seed').textContent=`seed ${album.seed}`;$('credits').textContent=album.credits;$('release-date').textContent=`released ${album.day}`;
-  $('rules').textContent=`Daily publication around ${String(album.rules.publish_hour).padStart(2,'0')}:00 (${album.rules.timezone}). The latest ${album.rules.keep_releases} editions stay available. Catalogue cards and Selected recordings remain. ${album.final?'Chance has ended this series. This final edition stays.':album.rules.random_end?`This edition had a 1 in ${album.last_odds} chance of ending the series.`:'The series continues daily.'}`;
+  $('rules').textContent=album.final?'This is the final edition of the series. It remains available to listen to.':`A new edition arrives each day at midnight (Shanghai time). The latest ${album.rules.keep_releases} editions remain available to listen to.${album.rules.random_end?' Chance may also decide when the series ends.':''}`;
   let offset=0;album.tracks.forEach((track,k)=>{starts.push(offset);offset+=track.duration;const row=element('li');const b=element('button',{class:'track-play','aria-label':`Play ${track.title}`},'▶');b.onclick=()=>k===index?toggle():choose(k,0,true);const label=element('button',{class:'track-name'},track.title);label.onclick=()=>choose(k,0,true);const line=element('div');line.append(label,element('span',{class:'track-duration'},time(track.duration)));row.append(b,element('span',{class:'track-number'},`${k+1}.`),line);$('tracks').append(row);});
   $('play').disabled=false;const trackNumber=Number(location.hash.slice(1));choose(Number.isInteger(trackNumber)&&trackNumber>=1&&trackNumber<=album.tracks.length?trackNumber-1:0,0,false);
   if(new URLSearchParams(location.search).has('embed')){document.querySelector('.site-header').hidden=true;document.querySelector('footer').hidden=true;}
@@ -121,7 +131,7 @@ async function loadScore(){
   $('score-status').textContent='Loading the published score…';$('score-retry').hidden=true;$('score-error').textContent='';
   try{
     const loaded=await get(album.score);renderScore($('score-section'),album,loaded);score=loaded;
-    $('score-status').textContent=`${score.tracks.length} tracks loaded. Open a track to inspect its events.`;
+    $('score-status').textContent=`${score.tracks.length} tracks. Open one to explore its sounds.`;
     if(!engaged)$('heard').textContent='Press play to listen.';update();
   }catch(e){
     $('heard').textContent='Live source details are unavailable. You can still listen to the album.';

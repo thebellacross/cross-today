@@ -149,7 +149,10 @@ def proposals(parent,snapshot,seed,locks=None,actions=None,limit=3,rules=None,ta
         automatic=ACTIONS if parent['controls']['structure_randomness'] else ['processing','space','frequency-shift','spectral-space']
         if (rules or {}).get('continuity',{}).get('mode')=='off':automatic=[a for a in automatic if a not in ('bridge-gap','phrase-connect','sustain-gap','handoff-gap')]
         actions=list(r.permutation(automatic))
-        if parent.get('development',{}).get('mode')=='story':
+        if parent.get('development',{}).get('mode')=='motivic':
+            from .motifs import ACTIONS as motif_actions
+            actions=list(r.permutation(motif_actions))
+        elif parent.get('development',{}).get('mode')=='story':
             automatic=STORY_ACTIONS if parent['controls']['structure_randomness'] else [a for a in STORY_ACTIONS if a not in ('more-dialogue','earlier-recollection')]
             actions=list(r.permutation(automatic))+['spectral-evolution']
         elif parent.get('development',{}).get('mode')=='evolving':

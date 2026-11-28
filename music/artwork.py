@@ -20,9 +20,10 @@ def analyze(x, sr):
 
 def palette(mood):
     bright,energy,noise,motion=map(float,mood)
-    hue=(215+265*bright)%360;sat=np.clip((.28+.65*energy)*(1-.5*noise),.12,.95);light=.4+.14*bright-.06*(1-energy);spread=15+130*motion
-    specifications=[(hue,sat,light),(hue+spread,.9*sat,light+.08),(hue-.6*spread,.8*sat,light-.03),(hue,.25+.3*sat,.17+.05*bright),(hue,.45*(1-.6*noise),.975)]
-    return ['#'+''.join(f'{round(v*255):02x}' for v in colorsys.hls_to_rgb((h%360)/360,np.clip(l,.08,.99),s)) for h,s,l in specifications]
+    # Bright yellow, orange and red; no brown or metallic gold palette.
+    specifications=[(53+5*bright,.98,.56),(12+8*energy,.96,.53),
+                    (3+4*motion,.91,.51),(354+5*noise,.79,.32),(57,.9,.975)]
+    return ['#'+''.join(f'{round(v*255):02x}' for v in colorsys.hls_to_rgb(h/360,l,s)) for h,s,l in specifications]
 
 def cover(rings,durations,colors,output,avatar=None,size=2400):
     total=sum(durations);turns=float(np.clip(3.1*np.sqrt(total/60),10,26))

@@ -2,11 +2,13 @@ import {$,time,get,loadAlbum,artist,element,local} from './client.js';
 import {loadRecord,grooveProgress} from './record.js?v=warm-inks-2';
 import {recordView,reduced} from './record-boot.js?v=warm-inks-2';
 import {TrackPicker} from './track-picker.js';
+import {SourceTimeline} from './source-timeline.js';
 import {renderScore} from './score-view.js?v=motifs-1';
 import {ScratchAudio,SCRATCH_SECONDS_PER_TURN} from './scratch-audio.js';
 const audio=$('audio'),record=$('record');
 const scratch=new ScratchAudio(audio);
 const trackPicker=new TrackPicker($('tracks'),$('track-count'),reduced);
+const sourceTimeline=new SourceTimeline($('heard'),reduced);
 let album,score,index=0,starts=[],engaged=false,drag=null,seekPending=null,frame=0,playerVisible=true,recordHovered=false,lastWarm=0;
 const isPlaying=()=>drag?drag.wasPlaying:!audio.paused;
 function warmScratch(){if(album)scratch.prepare(album.tracks[index],seekPending??audio.currentTime).catch(()=>{});}
@@ -33,14 +35,7 @@ function update(){
   document.querySelectorAll('.track-play').forEach((e,k)=>{const playing=k===index&&isPlaying();e.textContent=playing?'Ⅱ':'▶';e.setAttribute('aria-label',`${playing?'Pause':'Play'} ${album.tracks[k].title}`);});
   if(score&&engaged){
     $('hearing').hidden=false;
-    const events=score.tracks[index]?.events.filter(e=>position>=e.start&&position<(e.active_until??e.start+e.duration)&&e.gain>=.0158).sort((a,b)=>b.gain-a.gain)||[];
-    const labels=[...new Set(events.map(e=>`${e.name} · ${e.technique}`))];
-    const key=JSON.stringify(labels),heard=$('heard');
-    if(heard.dataset.sources!==key){
-      heard.dataset.sources=key;heard.replaceChildren();
-      if(labels.length){const list=element('ul',{'aria-label':'Sound sources'});for(const label of labels)list.append(element('li',{},label));heard.append(list);}
-      else heard.textContent='between sounds';
-    }
+    sourceTimeline.update(score.tracks[index],position);
   }
   if('mediaSession'in navigator&&audio.duration&&Number.isFinite(audio.duration)){try{navigator.mediaSession.playbackState=isPlaying()?'playing':'paused';navigator.mediaSession.setPositionState({duration:audio.duration,position:Math.min(position,audio.duration),playbackRate:1});}catch{}}
 }
@@ -123,7 +118,7 @@ async function init(){
   $('rules').textContent=album.final?'This is the final edition of the series. It remains available to listen to.':`A new edition arrives each day at midnight (Shanghai time).${album.rules.random_end?' Chance may also decide when the series ends.':''}`;
   let offset=0;album.tracks.forEach((track,k)=>{starts.push(offset);offset+=track.duration;const row=element('li');const b=element('button',{class:'track-play','aria-label':`Play ${track.title}`},'▶');b.onclick=()=>k===index?toggle():choose(k,0,true);const label=element('button',{class:'track-name'},track.title);label.onclick=()=>choose(k,0,true);const line=element('div');line.append(label,element('span',{class:'track-duration'},time(track.duration)));row.append(b,element('span',{class:'track-number'},`${k+1}.`),line);$('tracks').append(row);});
   $('play').disabled=false;const trackNumber=Number(location.hash.slice(1));choose(Number.isInteger(trackNumber)&&trackNumber>=1&&trackNumber<=album.tracks.length?trackNumber-1:0,0,false);
-  if(new URLSearchParams(location.search).has('embed')){document.querySelector('.site-header').hidden=true;document.querySelector('footer').hidden=true;}
+  if(new URLSearchParams(location.search).has('embed')){document.querySelector('.artist-music').hidden=true;document.querySelector('footer').hidden=true;}
   await loadScore();
 }
 async function loadScore(){
@@ -132,9 +127,9 @@ async function loadScore(){
   try{
     const loaded=await get(album.score);renderScore($('score-section'),album,loaded);score=loaded;
     $('score-status').textContent=`${score.tracks.length} tracks. Open one to explore its sounds.`;
-    if(!engaged)$('heard').textContent='Press play to listen.';update();
+    if(!engaged)sourceTimeline.message('Press play to listen.');update();
   }catch(e){
-    $('heard').textContent='Live source details are unavailable. You can still listen to the album.';
+    sourceTimeline.message('Live source details are unavailable. You can still listen to the album.');
     $('score-status').textContent='Score could not be loaded.';$('score-error').textContent=e.message;$('score-retry').hidden=false;
   }
 }

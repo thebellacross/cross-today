@@ -10,19 +10,15 @@
   <link rel="preload" as="image" href="assets/record-outline.svg" fetchpriority="high">
   <link rel="icon" href="assets/artist/bellacross.jpg">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="listening.css?v=motifs-1">
+  <link rel="stylesheet" href="listening.css?v=layout-4">
 </head>
 <body class="listening-page">
 <div class="site">
-  <header class="site-header">
-    <nav aria-label="Main navigation">
-      <a href="./" class="active" aria-current="page">Music</a>
-    </nav>
-  </header>
   <div id="status" role="status" hidden></div>
   <main class="album-panel">
     <section class="album-intro" aria-labelledby="album-title">
       <h1 id="album-title">CROSS</h1>
+      <p class="byline">by <a class="artist-name" href="#artist">CROSS</a></p>
       <div class="player" id="main-player">
         <button class="play" id="play" aria-label="Play" disabled><span></span></button>
         <div class="transport">
@@ -34,7 +30,8 @@
           </div>
         </div>
       </div>
-      <p class="daily-note">A new album generated each day by chance, from <span class="artist-name">CROSS</span>'s own sound materials.</p>
+      <p class="daily-note">A new album generated daily by chance from <span class="artist-name">CROSS</span>’s own sound materials.</p>
+      <p id="release-date" class="release-date"></p>
     </section>
     <section class="art" aria-label="Interactive galaxy record">
       <div id="record-wrap">
@@ -53,7 +50,7 @@
       <p id="record-help" class="visually-hidden">Drag the record back and forth to scratch the music. Release to keep listening. Tap a groove to seek, or its centre to play or pause. Use left and right arrow keys to move five seconds.</p>
     </section>
     <section class="listening-strip" aria-label="Album tracks and listening details">
-      <div class="now-hearing" id="hearing"><b>now hearing</b><div id="heard">Press play to listen.</div></div>
+      <div class="now-hearing" id="hearing"><b>now hearing</b><div id="heard" class="source-timeline" tabindex="0" aria-label="Sound sources. Scroll to browse."><p class="source-message">Press play to listen.</p></div></div>
       <div class="track-list"><div class="track-picker"><ol id="tracks" class="tracks" tabindex="0" aria-label="Tracks. Scroll to browse, then choose a track to play."></ol><span id="track-count" class="track-count" aria-hidden="true"></span></div></div>
       <div class="record-meta">
         <div class="share"><button id="share">↥ &nbsp;Share / Embed</button></div>
@@ -62,16 +59,11 @@
       </div>
     </section>
     <section class="artist" aria-label="About CROSS and discography">
-      <div class="artist-profile">
-        <a class="bandcamp-link avatar-link" href="https://bellacrossmusic.bandcamp.com/" aria-label="CROSS on Bandcamp"><img class="artist-avatar photo" src="assets/artist/bellacross.jpg" alt="CROSS" loading="lazy"></a>
-        <h2><a class="bandcamp-link artist-name" href="https://bellacrossmusic.bandcamp.com/">CROSS</a></h2>
+      <div class="artist-profile" id="artist">
+        <a class="avatar-link" href="./" aria-label="CROSS music"><img class="artist-avatar photo" src="assets/artist/bellacross.jpg" alt="CROSS" loading="lazy"></a>
+        <h2><a class="artist-name" href="./">CROSS</a></h2>
         <p id="bio" hidden></p>
-        <div class="artist-platforms" role="group" aria-label="Listen to CROSS">
-          <a class="bandcamp-link" href="https://bellacrossmusic.bandcamp.com/" target="_blank" rel="noopener">Bandcamp</a>
-          <a href="https://open.spotify.com/artist/4li5A6KFEFJKHwrAm2HhQp" target="_blank" rel="noopener">Spotify</a>
-          <a href="https://soundcloud.com/bellacross" target="_blank" rel="noopener">SoundCloud</a>
-          <a href="https://www.youtube.com/@bellacrossmusic" target="_blank" rel="noopener">YouTube</a>
-        </div>
+        <nav class="artist-music" aria-label="Main navigation"><a href="./" class="active" aria-current="page">Music</a></nav>
       </div>
       <div class="discography-section">
         <h3>discography</h3>
@@ -82,7 +74,7 @@
     <section class="edition-notes" aria-labelledby="about-heading">
       <h2 id="about-heading">about this edition</h2>
       <section class="about"><p id="about">Selected recordings, chance operations, and a new seed. One edition each day.</p><p id="rules"></p></section>
-      <section class="credits"><h2>credits</h2><p id="credits"></p><p id="release-date"></p></section>
+      <section class="credits"><h2>credits</h2><p id="credits"></p></section>
     </section>
     <section id="score-section" class="inline-score" aria-labelledby="score-heading">
       <h2 id="score-heading">The score</h2>
@@ -95,13 +87,13 @@
       <p id="score-error" role="status"></p>
     </section>
   </main>
-  <footer><a class="bandcamp-link artist-name" href="https://bellacrossmusic.bandcamp.com/">CROSS</a></footer>
+  <footer><a class="artist-name" href="./">CROSS</a></footer>
 </div>
 <div id="sticky" hidden><img id="sticky-cover" alt=""><span id="sticky-title"></span><button id="sticky-play" aria-label="Play or pause">▶</button></div>
 <dialog id="zoom"><button id="close-zoom" aria-label="Close enlarged record">×</button><div id="zoom-slot"></div></dialog>
 <dialog id="share-dialog"><button class="close-dialog" aria-label="Close share">×</button><h2>Share this record</h2><label>Link<input id="share-url" readonly></label><button id="copy-link">Copy link</button><label>Embed<textarea id="embed-code" readonly></textarea></label><button id="copy-embed">Copy embed</button><p id="copy-status" role="status"></p></dialog>
 <audio id="audio" preload="metadata" crossorigin="anonymous"></audio>
 <script type="module" src="record-boot.js?v=warm-inks-2"></script>
-<script type="module" src="app.js?v=copy-3"></script>
+<script type="module" src="app.js?v=layout-4"></script>
 </body>
 </html>

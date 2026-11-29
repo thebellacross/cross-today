@@ -5,15 +5,15 @@ body.listening-page {
   background:var(--paper); color:var(--ink); color-scheme:dark;
   -webkit-font-smoothing:antialiased;
 }
-.listening-page::before { content:""; position:fixed; inset:0; pointer-events:none; background:url('./assets/starlight.svg') center/cover,radial-gradient(ellipse at 0 44%,#34315d24,transparent 46%),radial-gradient(ellipse at 100% 48%,#40244222,transparent 44%); }
+.listening-page::before { content:""; position:fixed; inset:0; pointer-events:none; background:url('./assets/starlight.svg?v=layout-4') center/cover,radial-gradient(ellipse at 0 44%,#34315d24,transparent 46%),radial-gradient(ellipse at 100% 48%,#40244222,transparent 44%); }
 .listening-page .site { width:100%; max-width:none; position:relative; }
-.listening-page .site-header { padding:5px 20px 7px; }
+
 .listening-page nav { height:auto; justify-content:center; gap:42px; padding:0; background:none; border:0; overflow:visible; }
 .listening-page nav a, .listening-page nav a.active { color:var(--link); font-size:13px; font-weight:700; line-height:22px; height:auto; padding:4px 0; margin:0; border:0; }
 .listening-page nav a:hover { color:#ff8a7d; text-decoration:none; }
 .listening-page .album-panel { display:block; padding:0 0 20px; background:transparent; }
-.album-intro { width:min(560px,calc(100% - 48px)); margin:0 auto; text-align:center; }
-.album-intro h1 { font-size:25px; line-height:1.2; font-weight:400; margin:0 0 12px; overflow-wrap:anywhere; }
+.album-intro { width:min(560px,calc(100% - 48px)); margin:20px auto 0; text-align:center; }
+.album-intro h1 { font-size:25px; line-height:1.2; font-weight:400; margin:0 0 6px; overflow-wrap:anywhere; }
 .listening-page .byline { margin:4px 0 14px; font-size:13px; }
 .listening-page .player { width:100%; align-items:center; gap:11px; margin:0 0 8px; text-align:left; }
 .listening-page .play { width:43px; height:40px; border:1px solid #6c6c70; background:#121214; border-radius:2px; }
@@ -27,6 +27,7 @@ body.listening-page {
 .listening-page .seek-row input::-webkit-slider-thumb { width:18px; height:11px; border:1px solid #77747a; background:#e5e0dd; border-radius:1px; }
 .listening-page .seek-row input::-moz-range-thumb { width:18px; height:9px; border:1px solid #77747a; background:#e5e0dd; border-radius:1px; }
 .listening-page .seek-row button { color:#dedbd9; height:24px; width:18px; font-size:12px; }
+.release-date { color:#aaa6a8; font-size:12px; line-height:1.6; margin:5px 0 0; }
 .daily-note { max-width:480px; margin:0 auto; color:#aaa6a8; font-size:12px; line-height:1.6; }
 .listening-page .art { width:100%; margin:32px 0 0; }
 .listening-page #record-wrap { width:100%; }
@@ -48,10 +49,14 @@ body.listening-page {
 .listening-page #needle i { position:absolute; left:50%; top:100%; width:21px; height:6px; margin:-3px 0 0 -10.5px; border-radius:50%; background:#ff7a5c; clip-path:none; filter:blur(5px); }
 .listening-page #enlarge { position:static; flex:none; width:30px; height:30px; color:#a09ba5; background:transparent; border:1px solid #ffffff20; border-radius:2px; font-size:22px; }
 .listening-strip { width:calc(100% - 48px); margin:8px auto 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,560px) minmax(0,1fr); align-items:center; gap:24px; text-align:left; }
-.listening-page .now-hearing { display:flex; align-items:baseline; align-self:start; gap:10px; flex:1; min-width:0; font-size:11px; margin:6px 0 0; line-height:1.5; min-height:0; }
+.listening-page .now-hearing { display:flex; align-items:center; align-self:center; gap:10px; flex:1; min-width:0; font-size:11px; margin:0; line-height:1.5; min-height:0; }
 .listening-page .now-hearing b { font-weight:400; color:#c3bdc2; margin:0; flex:none; white-space:nowrap; }
-#heard { color:#aaa3ae; font-size:11px; line-height:1.5; min-width:0; white-space:normal; overflow-wrap:anywhere; }
-#heard ul { list-style:none; padding:0; margin:0; display:grid; gap:4px; }
+#heard { position:relative; flex:1; color:#aaa3ae; font-size:11px; line-height:1.5; height:112px; min-width:0; overflow-y:auto; overflow-wrap:anywhere; scrollbar-width:thin; scrollbar-color:#4b414e transparent; mask-image:linear-gradient(transparent,rgba(0,0,0,.45) 16%,#000 36%,#000 64%,rgba(0,0,0,.45) 84%,transparent); -webkit-mask-image:linear-gradient(transparent,rgba(0,0,0,.45) 16%,#000 36%,#000 64%,rgba(0,0,0,.45) 84%,transparent); }
+#heard ul { list-style:none; padding:40px 0; margin:0; }
+#heard li { min-height:32px; padding:7.75px 0; opacity:.45; }
+#heard li.current { opacity:1; }
+#heard .source-message { margin:0; min-height:100%; display:flex; align-items:center; }
+#heard:focus-visible { outline:1px solid var(--link); outline-offset:4px; }
 .record-meta { display:flex; align-items:center; justify-content:flex-end; gap:16px; min-width:0; }
 .listening-page .share { justify-content:flex-end; margin:0; font-size:11px; white-space:nowrap; }
 .listening-page .share button { color:var(--link); padding:4px 0; }
@@ -74,9 +79,8 @@ body.listening-page {
 .avatar-link { display:block; width:96px; margin:auto; }
 .listening-page .artist .photo { width:96px; height:96px; float:none; margin:0; border-radius:0; object-fit:cover; background:none; }
 .listening-page .artist h2 { font-size:16px; font-weight:500; margin:6px 0 3px; }
-.artist-profile h2 a { color:var(--ink); }
-.artist-platforms { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:4px 16px; }
-.artist-platforms a { white-space:nowrap; }
+.artist-profile h2 a { color:var(--link); }
+.artist-music { margin:0; }
 .discography-section { width:min(900px,100%); margin:14px auto 0; }
 .listening-page .artist h3 { font-size:13px; font-weight:400; margin:0 0 12px; padding:0; }
 .listening-page .artist #discography { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; overflow:visible; }
@@ -89,6 +93,7 @@ body.listening-page {
 .edition-notes>h2,.inline-score>h2 { font-size:14px; font-weight:400; margin:0 0 10px; color:#ded8e1; }
 .listening-page .about { font-size:12px; margin-top:0; }.listening-page .credits { font-size:12px; margin-top:16px; }
 .listening-page footer { color:#89818c; font-size:10px; padding:26px 24px 32px; display:flex; justify-content:center; gap:24px; }
+.listening-page footer a { color:var(--link); }
 .listening-page #status { color:#e7d3d3; text-align:center; font-size:12px; padding:12px 24px; }
 .listening-page dialog { color:#e9e4e8; background:#131115; border:1px solid #373139; }
 .listening-page dialog::backdrop { background:#050506ed; }
@@ -107,7 +112,7 @@ body.listening-page {
 }
 
 @media(max-width:700px) {
-  .listening-page .site-header { padding:5px 20px 7px; }
+
   .listening-page nav { gap:36px; }
   .album-intro { width:calc(100% - 40px); }
   .album-intro h1 { font-size:23px; }
@@ -119,6 +124,7 @@ body.listening-page {
   .listening-page .playing-label>span { display:block; font-size:10px; margin-top:4px; }
   .listening-page .seek-row { margin-top:6px; }
   .daily-note { font-size:11px; max-width:330px; }
+  .release-date { font-size:11px; }
   .listening-page .art { margin-top:12px; }
   .listening-page #record { --disc-tilt:.26; height:140px; }
   .listening-page #needle { width:15px; height:32px; }

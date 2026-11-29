@@ -3,6 +3,7 @@ import {loadRecord,grooveProgress} from './record.js?v=warm-inks-2';
 import {recordView,reduced} from './record-boot.js?v=warm-inks-2';
 import {TrackPicker} from './track-picker.js';
 import {SourceTimeline} from './source-timeline.js';
+import {initialTrack,listeningURL} from './listening-url.js';
 import {renderScore} from './score-view.js?v=motifs-1';
 import {ScratchAudio,SCRATCH_SECONDS_PER_TURN} from './scratch-audio.js';
 const audio=$('audio'),record=$('record');
@@ -20,7 +21,7 @@ function choose(i,position=0,resume=isPlaying()){
   finishDrag(false);
   if(!album)return;index=(i+album.tracks.length)%album.tracks.length;const t=album.tracks[index];seekPending=Math.min(position,t.duration-.001);
   audio.src=t.src;audio.load();$('track-title').textContent=t.title;$('sticky-title').textContent=t.title;
-  history.replaceState(null,'','#'+(index+1));trackPicker.select(index,engaged);
+  history.replaceState(null,'',listeningURL(location.href,album,index));trackPicker.select(index,engaged);
   if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:album.artist,album:album.catalog+' '+album.title,artwork:[{src:album.cover_small,sizes:'350x350',type:'image/jpeg'}]});}
   if(resume)play();update();
 }
@@ -101,7 +102,7 @@ record.addEventListener('keydown',e=>{if(!album||e.target!==record)return;if(e.k
 $('enlarge').onclick=e=>{e.stopPropagation();$('zoom-slot').append(record);$('zoom').showModal();$('enlarge').hidden=true;};
 function unzoom(){if($('zoom').open)$('zoom').close();$('record-wrap').append(record);$('enlarge').hidden=false;}
 $('close-zoom').onclick=unzoom;$('zoom').addEventListener('close',unzoom);$('zoom').addEventListener('click',e=>{if(e.target===$('zoom'))unzoom();});
-$('share').onclick=()=>{const u=new URL(location.href);if(album&&!local)u.searchParams.set('album',album.id);$('share-url').value=u.href;u.searchParams.set('embed','1');$('embed-code').value=`<iframe src="${u.href}" title="CROSS record" width="100%" height="700" allow="autoplay" loading="lazy"></iframe>`;$('share-dialog').showModal();};
+$('share').onclick=()=>{if(!album)return;const u=listeningURL(location.href,album,index,{share:true,local});$('share-url').value=u.href;u.searchParams.set('embed','1');$('embed-code').value=`<iframe src="${u.href}" title="CROSS record" width="100%" height="700" allow="autoplay" loading="lazy"></iframe>`;$('share-dialog').showModal();};
 document.querySelector('.close-dialog').onclick=()=>$('share-dialog').close();
 for(const [button,input]of [['copy-link','share-url'],['copy-embed','embed-code']])$(button).onclick=async()=>{try{await navigator.clipboard.writeText($(input).value);$('copy-status').textContent='Copied';}catch{$(input).select();$('copy-status').textContent='Select and copy the text above.';}};
 new IntersectionObserver(([entry])=>{playerVisible=entry.isIntersecting;update();},{threshold:0}).observe($('main-player'));
@@ -117,7 +118,7 @@ async function init(){
   $('seed').textContent=`seed ${album.seed}`;$('credits').textContent=album.credits;$('release-date').textContent=`released ${album.day}`;
   $('rules').textContent=album.final?'This is the final edition of the series. It remains available to listen to.':`A new edition arrives each day at midnight (Shanghai time).${album.rules.random_end?' Chance may also decide when the series ends.':''}`;
   let offset=0;album.tracks.forEach((track,k)=>{starts.push(offset);offset+=track.duration;const row=element('li');const b=element('button',{class:'track-play','aria-label':`Play ${track.title}`},'▶');b.onclick=()=>k===index?toggle():choose(k,0,true);const label=element('button',{class:'track-name'},track.title);label.onclick=()=>choose(k,0,true);const line=element('div');line.append(label,element('span',{class:'track-duration'},time(track.duration)));row.append(b,element('span',{class:'track-number'},`${k+1}.`),line);$('tracks').append(row);});
-  $('play').disabled=false;const trackNumber=Number(location.hash.slice(1));choose(Number.isInteger(trackNumber)&&trackNumber>=1&&trackNumber<=album.tracks.length?trackNumber-1:0,0,false);
+  $('play').disabled=false;choose(initialTrack(location.href,album),0,false);
   if(new URLSearchParams(location.search).has('embed')){document.querySelector('.artist-music').hidden=true;document.querySelector('footer').hidden=true;}
   await loadScore();
 }

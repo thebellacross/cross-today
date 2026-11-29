@@ -29,22 +29,23 @@ for(const [name,type,launch,context]of [
   assert.equal(layout.overflow,false);assert.ok(layout.artistBottom<=layout.viewport[1]+1,JSON.stringify(layout));
   if(!name.includes('mobile'))assert.ok(layout.discographyTop<layout.viewport[1],JSON.stringify(layout));
   const initial=await page.locator('#audio').evaluate(a=>a.src);
+  const editionHash=await page.locator('#album-title').evaluate(e=>'#'+e.textContent.split(' ')[0].match(/\d+$/)[0]);
   phase='browse';const list=await page.locator('#tracks').boundingBox();
   if(name.includes('mobile'))await page.locator('#tracks').evaluate(e=>e.scrollBy({top:100,behavior:'auto'}));
   else{await page.mouse.move(list.x+list.width/2,list.y+list.height/2);await page.mouse.wheel(0,100);}
   await page.waitForTimeout(250);
   assert.ok(await page.locator('#tracks').evaluate(e=>e.scrollTop)>0);assert.equal(await page.locator('#audio').evaluate(a=>a.src),initial);assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);
   await page.locator('#audio').evaluate(a=>a.volume=0);await page.locator('.track-name').nth(2).click();
-  phase='third track playback';await page.waitForFunction(()=>location.hash==='#3'&&!document.querySelector('#audio').paused,{},{timeout:45000});
+  phase='third track playback';await page.waitForFunction(hash=>location.hash===hash&&document.querySelector('#tracks li:nth-child(3)').classList.contains('current')&&!document.querySelector('#audio').paused,editionHash,{timeout:45000});
   phase='third track centring';
   await page.waitForFunction(()=>{const l=document.querySelector('#tracks').getBoundingClientRect(),r=document.querySelector('#tracks .current').getBoundingClientRect();return Math.abs(r.top+r.height/2-l.top-l.height/2)<2;},{},{timeout:4000});
   await page.locator('#play').click();
   assert.equal(await page.locator('#tracks li[aria-current=true]').count(),1);
   await page.locator('#tracks').focus();await page.keyboard.press('End');
-  assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);assert.equal(await page.evaluate(()=>location.hash),'#3');
+  assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);assert.equal(await page.evaluate(()=>location.hash),editionHash);
   phase='keyboard selection';await page.keyboard.press('Enter');await page.waitForFunction(()=>{const list=document.querySelector('#tracks');return list.lastElementChild.classList.contains('current')&&!document.querySelector('#audio').paused;});
   await page.locator('#play').click();
-  phase='return to third';await page.locator('.track-name').nth(2).click();await page.waitForFunction(()=>location.hash==='#3'&&!document.querySelector('#audio').paused);await page.locator('#play').click();
+  phase='return to third';await page.locator('.track-name').nth(2).click();await page.waitForFunction(hash=>location.hash===hash&&document.querySelector('#tracks li:nth-child(3)').classList.contains('current')&&!document.querySelector('#audio').paused,editionHash);await page.locator('#play').click();
   await page.waitForTimeout(300);await page.locator('#tracks').evaluate(e=>e.blur());
   await page.screenshot({path:`${out}/${name}-viewport.png`});
   assert.deepEqual(errors,[]);assert.equal(await page.locator('#status').isVisible(),false);

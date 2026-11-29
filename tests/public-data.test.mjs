@@ -9,7 +9,7 @@ test('public score preserves sources and exact timings but drops private fields 
 });
 test('the corrected album has its own title and corrections are bound to its original seed',()=>{
  const a={id:'album-2026-11-29',seed:'608592145899336853',title:'old',tracks:[{n:1,title:'old'}]};const r=editionTitles(a);
- assert.equal(r.title,'Between Days');assert.equal(r.tracks[0].title,'Half Light');assert.notEqual(r.title,r.tracks[0].title);assert.equal(a.title,'old');assert.deepEqual(editionTitles({...a,seed:'different'}),{...a,seed:'different'});
+ assert.equal(r.title,'Tape Studies');assert.equal(r.tracks[0].title,'Tape / Reverse 01');assert.notEqual(r.title,r.tracks[0].title);assert.equal(a.title,'old');assert.deepEqual(editionTitles({...a,seed:'different'}),{...a,seed:'different'});
 });
 test('recordings use discrete warm inks, with the pale ink nearest the centre',()=>{
  const outer=grooveColor(0,5),inner=grooveColor(4,5);assert(inner[1]>outer[1]+120);

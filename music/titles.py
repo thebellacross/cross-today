@@ -1,34 +1,75 @@
-"""Short noun-led names; these are editorial choices, not a learned voice."""
-VERSION = 'noun-led-titles-3'
+"""Names from recorded materials and rendered processes, following the first edition."""
+from collections import Counter
+from pathlib import Path
+import re
 
-TRACKS = {
-    'weave-and-reprise': ['Common Ground', 'Familiar Strangers', 'The Same Room', 'Loose Ends', 'Afterimage', 'A Second Skin'],
-    'depart-and-return': ['Elsewhere', 'The Other Side', 'A Little Distance', 'Empty Room', 'Way Home', 'Something Familiar'],
-    'circulate-and-transform': ['Double Exposure', 'Parallax', 'Other Selves', 'Inside Out', 'Orbit', 'Another Body'],
-    'conversation-and-return': ['Between Us', 'Two Voices', 'Side by Side', 'Strange Company', 'Undertone', 'Shared Air'],
-    'gathering-and-release': ['Open Water', 'Under the Surface', 'Loose Dust', 'The Clearing', 'Thin Air', 'Afterglow'],
-    'crossing-perspectives': ['Passing Light', 'Blind Spot', 'Two Windows', 'In Between', 'Shadows', 'Side Streets'],
+VERSION = 'material-process-titles-4'
+TECHNIQUES = {
+    'tape': 'Tape', 'reverse': 'Reverse', 'loop': 'Loop', 'hits': 'Pulse',
+    'varispeed': 'Varispeed', 'playhead': 'Playhead', 'mosaic': 'Mosaic',
+    'spectral': 'Spectral', 'cross': 'Cross Synthesis', 'room': 'Room',
+    'freeze': 'Freeze', 'weather': 'Weather', 'data': 'Data',
 }
-FALLBACK = ['Night Glass', 'Low Tide', 'Still Life', 'Edge of Sleep', 'Warm Static', 'A Place Nearby', 'Faint Lines', 'Soft Focus', 'Daydream', 'Half Light', 'Another Room', 'Overtones', 'The Space Between', 'Almost Home', 'A Quiet Corner', 'Open Sky']
+GENERIC = {'audio', 'freeze', 'wav', 'aif', 'aiff', 'mp3', 'flac', 'prepared', 'r', 'l', 'the'}
+
+
+def process_weights(report):
+    weights = Counter()
+    for event in report.get('events', []):
+        technique = event.get('technique')
+        if technique in TECHNIQUES:
+            weights[technique] += max(0., float(event.get('duration', 0))) * max(0., float(event.get('gain', 1)))
+    return Counter({k: v for k, v in weights.items() if v > 0})
+
+
+def material_name(name):
+    # Keep a short phrase from the actual source name, including named keys;
+    # never infer an instrument, mood, recording location or track tonality.
+    stem = Path(str(name).replace('\\', '/')).stem
+    stem = re.sub(r'\[[^\]]*\]|\([^)]*\)', ' ', stem)
+    stem = re.sub(r'^(?:\d+[A-Za-z]?\s*[- ]*)+', '', stem)
+    words = re.findall(r'[^\W\d_]+[#♯♭]?', stem, flags=re.UNICODE)
+    return ' '.join([w for w in words if w.lower() not in GENERIC][:2])
 
 
 def title_for(report, rng, used=()):
-    arc=report.get('process');candidates=TRACKS.get(arc, FALLBACK)
-    available=[t for t in candidates if t not in used]
-    if not available:available=[t for t in dict.fromkeys([t for rows in TRACKS.values() for t in rows]+FALLBACK) if t not in used]
-    if not available:raise ValueError('No distinct concise title remains.')
-    title=str(rng.choice(available))
-    report['title_basis']={'version':VERSION,'arc':arc,'scope':'track','style':'Mix images, feelings and short concepts according to the track; mainly nouns and short phrases.',
-        'meaning':'Editorial association with the saved form; not a learned artist voice or a claim about the recording location.'}
+    weights = process_weights(report)
+    ranked = weights.most_common()
+    main = ranked[0][0] if ranked else report.get('main_technique')
+    process = TECHNIQUES.get(main, 'Recorded Sound')
+    sources = Counter()
+    for event in report.get('events', []):
+        sources[event.get('name', '')] += max(0., float(event.get('duration', 0))) * max(0., float(event.get('gain', 1)))
+    source = sources.most_common(1)[0][0] if sources else ''
+    material = material_name(source)
+    if material:
+        base = f'{material} {process}'
+    elif len(ranked) > 1 and ranked[1][1] / sum(weights.values()) >= .15:
+        base = f'{process} / {TECHNIQUES[ranked[1][0]]}'
+    else:
+        base = process
+    index = int(report.get('n') or len(used) + 1)
+    title = f'{base} {index:02d}'
+    while title in used:
+        index += 1
+        title = f'{base} {index:02d}'
+    report['title_basis'] = {'version': VERSION, 'scope': 'track', 'source_name': source,
+        'material_label': material, 'process_weights': dict(weights), 'ordinal': index,
+        'meaning': 'Source name plus actual processing, with an edition sequence number. Weights are event duration times gain, not a perceptual listening judgment.'}
     return title
 
 
 def album_title(reports, rng):
-    arcs=[r.get('process') for r in reports]
-    recurring=sum(r.get('plan',{}).get('development',{}).get('mode')=='motivic' for r in reports)
-    candidates=['Between Days','Passing Hours','No Fixed Place','Two Sides','Open Space']
-    if recurring>len(reports)/2:candidates=['Other Rooms','A Familiar Place','Near and Far','Inner Weather','The Returning Tide']
-    used={r.get('title') for r in reports}
-    title=str(rng.choice([t for t in candidates if t not in used]))
-    basis={'version':VERSION,'scope':'whole-album','tracks_considered':len(reports),'forms':arcs,'recurring_theme_tracks':recurring,'style':'noun-led phrases'}
-    return title,basis
+    weights = Counter()
+    for report in reports:
+        weights.update(process_weights(report))
+    ranked = weights.most_common()
+    title = 'Recorded Sound Studies'
+    if ranked:
+        if ranked[0][1] / sum(weights.values()) >= .55:
+            title = TECHNIQUES[ranked[0][0]] + ' Studies'
+        else:
+            title = 'Mixed Processes'
+    basis = {'version': VERSION, 'scope': 'whole-album', 'tracks_considered': len(reports),
+        'process_weights': dict(weights), 'meaning': 'The processing used across the whole edition, independent of its first track.'}
+    return title, basis

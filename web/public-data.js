@@ -21,7 +21,7 @@ export function publicProvenance(data,album={}) {
 // Editorial correction; original release audio and replay records stay frozen.
 export function editionTitles(album) {
   if(album?.id!=='album-2026-11-29'||String(album.seed)!=='608592145899336853')return album;
-  const titles=['Half Light','Under the Surface','Familiar Strangers','Two Windows','Afterimage'];
-  return {...album,title:'Between Days',title_revision:2,
+  const titles=["Tape / Reverse 01","Grand Piano Tape 02","G# Minor Tape 03","Tape 04","Tape / Reverse 05"];
+  return {...album,title:'Tape Studies',title_revision:3,
     ...(album.tracks?{tracks:album.tracks.map(t=>({...t,title:titles[t.n-1]||t.title}))}:{})};
 }

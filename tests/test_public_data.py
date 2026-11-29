@@ -35,7 +35,7 @@ def test_album_exports_keep_full_replay_private_and_names_independent(recordings
                 assert 'SECRET_PROFILE_SENTINEL' not in z.read(n).decode()
 
 
-def test_titles_do_not_repeat_a_shared_prefix_or_copy_first_track():
+def test_process_titles_use_sequence_numbers_and_keep_album_independent():
     rng=np.random.default_rng(4);reports=[]
     for i in range(30):
         r={'process':'weave-and-reprise','plan':{'development':{'mode':'motivic'}}}

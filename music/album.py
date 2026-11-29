@@ -15,8 +15,8 @@ from .engine import render
 from .artwork import analyze,palette,cover
 
 def title_for(score,rng,index,used=()):
-    from .titles import title_for as concise_title
-    return concise_title(score,rng,used)
+    from .titles import title_for as generated_title
+    return generated_title(score,rng,used,index=index)
 
 def download_archives(output,extension,limit=1024**3):
     """Independent ZIP volumes stay comfortably below GitHub's per-asset limit."""

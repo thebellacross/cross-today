@@ -21,7 +21,7 @@ export function publicProvenance(data,album={}) {
 // Editorial correction; original release audio and replay records stay frozen.
 export function editionTitles(album) {
   if(album?.id!=='album-2026-11-29'||String(album.seed)!=='608592145899336853')return album;
-  const titles=["Tape / Reverse 01","Grand Piano Tape 02","G# Minor Tape 03","Tape 04","Tape / Reverse 05"];
-  return {...album,title:'Tape Studies',title_revision:3,
+  const titles=["hh Fontana 01","Minor Grand Fontana 02","piano Minor Fontana 03","Minor Fontana 04","Piano Snaredrum Fontana 05"];
+  return {...album,title:'Minor Piano Fontana',title_revision:4,
     ...(album.tracks?{tracks:album.tracks.map(t=>({...t,title:titles[t.n-1]||t.title}))}:{})};
 }

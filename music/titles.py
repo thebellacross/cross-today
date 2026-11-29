@@ -1,75 +1,65 @@
-"""Names from recorded materials and rendered processes, following the first edition."""
-from collections import Counter
+"""Seeded source-word combinations and composition methods, as in the early editions."""
 from pathlib import Path
 import re
 
-VERSION = 'material-process-titles-4'
-TECHNIQUES = {
-    'tape': 'Tape', 'reverse': 'Reverse', 'loop': 'Loop', 'hits': 'Pulse',
-    'varispeed': 'Varispeed', 'playhead': 'Playhead', 'mosaic': 'Mosaic',
-    'spectral': 'Spectral', 'cross': 'Cross Synthesis', 'room': 'Room',
-    'freeze': 'Freeze', 'weather': 'Weather', 'data': 'Data',
-}
-GENERIC = {'audio', 'freeze', 'wav', 'aif', 'aiff', 'mp3', 'flac', 'prepared', 'r', 'l', 'the'}
+VERSION = 'source-word-chance-titles-5'
+IGNORED = {'audio', 'freeze', 'wav', 'aif', 'the'}
 
 
-def process_weights(report):
-    weights = Counter()
-    for event in report.get('events', []):
-        technique = event.get('technique')
-        if technique in TECHNIQUES:
-            weights[technique] += max(0., float(event.get('duration', 0))) * max(0., float(event.get('gain', 1)))
-    return Counter({k: v for k, v in weights.items() if v > 0})
+def source_words(reports):
+    names = dict.fromkeys(e.get('name', '') for report in reports for e in report.get('events', []))
+    words = []
+    for name in names:
+        stem = Path(str(name).replace('\\', '/')).stem
+        stem = re.sub(r'\[[^\]]*\]|\([^)]*\)', ' ', stem)
+        words.extend(w for w in re.findall(r'[^\W\d_]+', stem, flags=re.UNICODE)
+                     if len(w) > 1 and w.lower() not in IGNORED)
+    return list(dict.fromkeys(words))
 
 
-def material_name(name):
-    # Keep a short phrase from the actual source name, including named keys;
-    # never infer an instrument, mood, recording location or track tonality.
-    stem = Path(str(name).replace('\\', '/')).stem
-    stem = re.sub(r'\[[^\]]*\]|\([^)]*\)', ' ', stem)
-    stem = re.sub(r'^(?:\d+[A-Za-z]?\s*[- ]*)+', '', stem)
-    words = re.findall(r'[^\W\d_]+[#♯♭]?', stem, flags=re.UNICODE)
-    return ' '.join([w for w in words if w.lower() not in GENERIC][:2])
+def method_for(report):
+    # The engine's selected method/form is the naming authority. In particular,
+    # baseline and loops do not become Tape because most events read tape.
+    return str(report.get('main_technique') or report.get('form')
+               or report.get('plan', {}).get('form') or 'composition').title()
 
 
-def title_for(report, rng, used=()):
-    weights = process_weights(report)
-    ranked = weights.most_common()
-    main = ranked[0][0] if ranked else report.get('main_technique')
-    process = TECHNIQUES.get(main, 'Recorded Sound')
-    sources = Counter()
-    for event in report.get('events', []):
-        sources[event.get('name', '')] += max(0., float(event.get('duration', 0))) * max(0., float(event.get('gain', 1)))
-    source = sources.most_common(1)[0][0] if sources else ''
-    material = material_name(source)
-    if material:
-        base = f'{material} {process}'
-    elif len(ranked) > 1 and ranked[1][1] / sum(weights.values()) >= .15:
-        base = f'{process} / {TECHNIQUES[ranked[1][0]]}'
-    else:
-        base = process
-    index = int(report.get('n') or len(used) + 1)
+def draw_words(words, rng):
+    return [str(w) for w in rng.choice(words, size=min(2, len(words)), replace=False)] if words else ['Fragment']
+
+
+def title_for(report, rng, used=(), index=None):
+    words = source_words([report])
+    selected = draw_words(words, rng)
+    method = method_for(report)
+    index = int(index or report.get('n') or len(used) + 1)
+    base = ' '.join(selected + [method])
     title = f'{base} {index:02d}'
     while title in used:
         index += 1
         title = f'{base} {index:02d}'
-    report['title_basis'] = {'version': VERSION, 'scope': 'track', 'source_name': source,
-        'material_label': material, 'process_weights': dict(weights), 'ordinal': index,
-        'meaning': 'Source name plus actual processing, with an edition sequence number. Weights are event duration times gain, not a perceptual listening judgment.'}
+    report['title_basis'] = {'version': VERSION, 'scope': 'track', 'source_words': words,
+        'selected_words': selected, 'method': method, 'ordinal': index,
+        'meaning': 'Seeded draw of up to two words from all used source names, then the engine-selected main technique or composition form and track number. Source words do not assert the whole track’s key, mood or location.'}
     return title
 
 
 def album_title(reports, rng):
-    weights = Counter()
-    for report in reports:
-        weights.update(process_weights(report))
-    ranked = weights.most_common()
-    title = 'Recorded Sound Studies'
-    if ranked:
-        if ranked[0][1] / sum(weights.values()) >= .55:
-            title = TECHNIQUES[ranked[0][0]] + ' Studies'
-        else:
-            title = 'Mixed Processes'
+    words = source_words(reports)
+    methods = list(dict.fromkeys(method_for(r) for r in reports))
+    forms = list(dict.fromkeys(str(r.get('form') or r.get('plan', {}).get('form') or 'composition').title() for r in reports))
+    method = methods[0] if len(methods) == 1 else forms[0] if len(forms) == 1 else 'Mixed Forms'
+    used = {r.get('title', '').rsplit(' ', 1)[0] for r in reports}
+    selected = []
+    for _ in range(20):
+        selected = draw_words(words, rng)
+        title = ' '.join(selected + [method])
+        if title not in used:
+            break
+    else:
+        selected = []
+        title = method + ' Edition'
     basis = {'version': VERSION, 'scope': 'whole-album', 'tracks_considered': len(reports),
-        'process_weights': dict(weights), 'meaning': 'The processing used across the whole edition, independent of its first track.'}
+        'source_words': words, 'selected_words': selected, 'methods': methods, 'forms': forms,
+        'meaning': 'A separate seeded draw from the whole edition’s materials and methods; never the first track’s name.'}
     return title, basis

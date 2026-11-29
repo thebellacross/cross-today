@@ -1,33 +1,39 @@
+import copy
 import numpy as np
-from music.titles import title_for, album_title, material_name
+from music.titles import title_for, album_title, source_words
 
 
-def test_title_uses_actual_material_and_processing_instead_of_story_labels():
-    r={'process':'weave-and-reprise','events':[
-        {'name':'5-Grand Piano 7 (Freeze) [2021-01-21 123257].wav','technique':'tape','duration':20},
-        {'name':'Audio.wav','technique':'reverse','duration':2}]}
-    assert title_for(r,np.random.default_rng(1))=='Grand Piano Tape 01'
-    r['process']='fictional-mood'
-    assert title_for(r,np.random.default_rng(99))=='Grand Piano Tape 01'
-    r['events'][0]['technique']='loop'
-    assert title_for(r,np.random.default_rng(1))=='Grand Piano Loop 01'
-    assert material_name('1A - G# Minor (Freeze) [2019-12-24 134541]-2.aif')=='G# Minor'
+def test_early_rule_draws_from_all_materials_and_keeps_composition_form():
+    report={'form':'baseline','events':[
+        {'name':'Grand Piano [2021-01-21 123257].wav','technique':'tape','duration':100},
+        {'name':'G# Minor (Freeze).aif','technique':'tape','duration':1}]}
+    title=title_for(report,np.random.default_rng(7),index=2)
+    assert title.endswith(' Baseline 02')
+    assert set(report['title_basis']['selected_words']) <= {'Grand','Piano','Minor'}
+    assert len(report['title_basis']['selected_words'])==2
+    assert report['title_basis']['source_words']==['Grand','Piano','Minor']
+    changed=copy.deepcopy(report);changed['events'][1]['duration']=1000
+    assert title_for(changed,np.random.default_rng(7),index=2)==title
+    variants={title_for(copy.deepcopy(report),np.random.default_rng(seed),index=2) for seed in range(10)}
+    assert len(variants)>1
 
 
-def test_generic_source_names_use_only_present_processes():
-    r={'events':[{'name':'0001 10-Audio R.wav','technique':'tape','duration':8},
-                 {'name':'Audio.wav','technique':'reverse','duration':2}]}
-    assert title_for(r,None)=='Tape / Reverse 01'
-    r['events'][1]['gain']=0
-    assert title_for(r,None)=='Tape 01'
-    assert title_for({'process':'conversation-and-return'},None)=='Recorded Sound 01'
+def test_main_method_and_fallback_follow_the_engine_not_event_majority():
+    r={'form':'fusion','main_technique':'cross','events':[
+        {'name':'Minor.wav','technique':'tape','duration':100},
+        {'name':'Audio.wav','technique':'cross','duration':1}]}
+    assert title_for(r,np.random.default_rng(1),index=3)=='Minor Cross 03'
+    r={'form':'loops','events':[{'name':'001 Audio 7.wav','technique':'tape','duration':3}]}
+    assert title_for(r,np.random.default_rng(1))=='Fragment Loops 01'
+    assert source_words([{'events':[{'name':'/private/folder/Grand Piano (Freeze) [2026-11-29].wav'}]}])==['Grand','Piano']
 
 
-def test_album_name_considers_all_tracks_not_first_or_narrative():
-    tracks=[{'events':[{'technique':'reverse','duration':2}]},
-            {'events':[{'technique':'loop','duration':20}]}]
-    name,basis=album_title(tracks,None)
-    assert name=='Loop Studies'
-    assert album_title(list(reversed(tracks)),None)[0]==name
-    assert basis['tracks_considered']==2
-    assert basis['process_weights']=={'reverse':2,'loop':20}
+def test_album_draw_uses_all_tracks_and_never_copies_a_track_name():
+    tracks=[{'form':'fontana','title':'Grand Fontana 01','events':[{'name':'Grand.wav'}]},
+            {'form':'fontana','title':'Minor Fontana 02','events':[{'name':'Minor.wav'}]}]
+    name,basis=album_title(tracks,np.random.default_rng(4))
+    assert name.endswith(' Fontana')
+    assert basis['source_words']==['Grand','Minor'] and basis['tracks_considered']==2
+    assert set(basis['selected_words'])=={'Grand','Minor'}
+    single=[{'form':'loops','title':'Minor Loops 01','events':[{'name':'Minor.wav'}]}]
+    assert album_title(single,np.random.default_rng(4))[0]=='Loops Edition'

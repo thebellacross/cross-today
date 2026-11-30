@@ -2,7 +2,7 @@
   "artist": "CROSS",
   "bandcamp": "https://bellacrossmusic.bandcamp.com/",
   "credits": "Recordings and artistic direction by CROSS. Composed from the artist’s own sound collection.",
-  "engine_ref": "engine-v23",
+  "engine_ref": "engine-v24",
   "generation": {
     "daily_parameters": true,
     "feed": null,

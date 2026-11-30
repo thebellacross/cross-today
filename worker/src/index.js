@@ -180,6 +180,22 @@ export class Coordinator {
         if(changed){await this.store.put('config',cfg);await this.store.put('config-revision',(await this.store.get('config-revision')||0)+1);await this.store.put('config-upgrade:'+id(),{before,after:cfg.engine_ref,time:Date.now()});}
         return json({ok:true,engine_ref:cfg.engine_ref,listening_transport:'private-transport-2',changed});});
     }
+    // Replace listener documents without changing audio, the seed, or replay data.
+    if(p==='/internal/listener-assets'&&method==='POST') {
+      const b=await body(),allowed=new Set(['score.json','score.txt','provenance.json','credits.txt','album-mp3.zip','album-wav.zip']);
+      const entries=Object.entries(b.assets||{});
+      if(!/^album-\d{4}-\d{2}-\d{2}$/.test(b.id)||!entries.length||entries.some(([name,v])=>!allowed.has(name)||!safeHash(v?.sha256)||!Number.isSafeInteger(v?.bytes)||v.bytes<1))return json({error:'Invalid listener asset update'},400);
+      return this.atomic(async()=>{
+        const j=await this.store.get('job:'+b.id);
+        if(!j?.album||!['published','ready'].includes(j.status))return json({error:'Edition unavailable'},409);
+        if(entries.some(([name])=>j.album.assets[name]?.sha256!==b.expected?.[name]))return json({error:'Listener assets changed; read the edition again'},409);
+        await this.store.put('listener-assets-history:'+b.id+':'+id(),{time:Date.now(),assets:structuredClone(j.album.assets)});
+        for(const [name,v]of entries)j.album.assets[name]={sha256:v.sha256,bytes:v.bytes};
+        await this.store.put('job:'+b.id,j);
+        if((await this.store.get('current'))?.id===b.id)await this.store.put('current',j.album);
+        return json({ok:true,id:b.id,updated:entries.map(([name])=>name)});
+      });
+    }
     if(p==='/public/current'){const current=await this.store.get('current');return json(publicAlbum(current,origin),current?200:404);}
     if(p.startsWith('/public/album/')){const jobId=p.slice('/public/album/'.length);if(!/^album-\d{4}-\d{2}-\d{2}$/.test(jobId))return json({error:'Not found'},404);const j=await this.store.get('job:'+jobId);return j?.status==='published'?json(publicAlbum(j.album,origin)):json({error:'Edition unavailable'},404);}
     if(p==='/public/catalog')return json((await this.list('catalog:')).sort((a,b)=>b.day.localeCompare(a.day)).map(c=>({...editionTitles(c),cover:`${origin}/catalog/${c.id}/cover-small.jpg`})));

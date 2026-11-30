@@ -94,9 +94,10 @@ class Cloud:
             if a and a['size']==meta['bytes'] and a.get('digest')=='sha256:'+meta['sha256']:continue
             if a:self.gh(f'/repos/{self.repo}/releases/assets/{a["id"]}','DELETE')
             with open(folder/name,'rb') as source:self.gh(f'/repos/{self.repo}/releases/{release["id"]}/assets?name={name}','POST',raw=source,upload=True)
-        # Keep the generated manifest in the draft as an additional recovery record.
+        # Full recovery records stay in authenticated storage; publish only listener metadata.
         if 'album.json' in existing:self.gh(f'/repos/{self.repo}/releases/assets/{existing["album.json"]["id"]}','DELETE')
-        with open(folder/'album.json','rb') as source:self.gh(f'/repos/{self.repo}/releases/{release["id"]}/assets?name=album.json','POST',raw=source,upload=True)
+        from .public_data import album as public_album
+        self.gh(f'/repos/{self.repo}/releases/{release["id"]}/assets?name=album.json','POST',raw=canonical(public_album(album)),upload=True)
         self.verify_assets(release['id'],album)
         return release
     def verify_assets(self,release_id,album):

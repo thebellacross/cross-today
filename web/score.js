@@ -1,4 +1,4 @@
-import {renderScore} from './score-view.js';
+import {renderScore} from './score-view.js?v=listener-3';
 const status=document.getElementById('score-status'),retry=document.getElementById('score-retry');
 async function load(){
   status.textContent='Loading the published score…';retry.hidden=true;document.getElementById('error').textContent='';

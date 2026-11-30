@@ -41,3 +41,11 @@ test('reversal is continuous, held record becomes silent, chunks meet without a 
 test('unconfigured or stopped worklets output finite silence',()=>{
   const v=new ScratchVoice(48000);assert.ok(render(v,.1).every(x=>x===0));
 });
+
+
+test('fast hand motion is not slowed by an artificial playback speed cap',()=>{
+  for(const direction of [-1,1]){
+    const v=voice();v.start(2);v.move(2+direction*1.2,.1);render(v,.1);
+    assert.ok(Math.abs(v.position-(2+direction*1.2))<1e-9);
+  }
+});

@@ -43,7 +43,7 @@ export class ScratchAudio {
     if(!Context)throw Error('Scratching is not supported in this browser');
     this.context??=new Context({latencyHint:'interactive'});
     await this.context.resume();
-    if(!this.loading)this.loading=this.context.audioWorklet.addModule(new URL('./scratch-worklet.js',import.meta.url)).then(()=>{
+    if(!this.loading)this.loading=this.context.audioWorklet.addModule(new URL('./scratch-worklet.js?v=physical-2',import.meta.url)).then(()=>{
       this.node=new AudioWorkletNode(this.context,'vinyl-scratch',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
       this.gain=this.context.createGain();this.node.connect(this.gain).connect(this.context.destination);this.volume();
     }).catch(error=>{this.loading=null;throw error;});

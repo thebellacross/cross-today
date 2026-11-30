@@ -106,13 +106,9 @@ def create_album(snapshot,cache,output,seed,day,number=0,settings=None,short=Non
     save_json(output/'.replay.json',replay)
     save_json(output/'score.json',public_score(replay))
     save_json(output/'provenance.json',public_provenance(provenance,album))
-    log=[cfg['artist']+' · '+catalog+' '+title,'seed: '+str(seed),'']
-    for s in scores:
-        log += [f'{s["n"]:02d} {s["title"]} [{s["form"]}]']
-        for e in s['events']:
-            label=e['name'].replace('[','(').replace(']',')')
-            log.append(f'{e["start"]:.3f}s +{e["duration"]:.3f}s radio [{label}] source={e["source_hash"]} segment={e["segment_start"]:.3f}-{e["segment_end"]:.3f} {e["technique"]}')
-    (output/'score.txt').write_text('\n'.join(log));(output/'credits.txt').write_text(cfg['credits']+'\n'+catalog+' '+title+'\n'+f'Seed: {seed}\nEngine: {ENGINE_VERSION}\n'+ '\n'.join(f'{t["n"]:02d}. {t["title"]}' for t in tracks))
+    from .public_data import score_text
+    (output/'score.txt').write_text(score_text(replay))
+    (output/'credits.txt').write_text('Recordings and artistic direction by CROSS. Composed from the artist’s own sound collection.\n'+catalog+' '+title+'\n'+ '\n'.join(f'{t["n"]:02d}. {t["title"]}' for t in tracks))
     album['downloads']={}
     for extension in ('wav','mp3'):album['downloads'].update(download_archives(output,extension))
     public_files={'cover.png','cover-small.jpg','banner.jpg','score.json','score.txt','provenance.json','credits.txt',*album['downloads'].values()}

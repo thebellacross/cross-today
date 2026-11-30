@@ -1,5 +1,5 @@
-"""Public listening scores contain musical facts, never private replay state."""
-EVENT_KEYS = ('event_id','section_id','start','duration','tail_seconds','active_until','lane','role','action','relation_to','name','segment_start','segment_end','technique','gain','motif_id','operations')
+"""Listener exports: source names, audible timing and basic processing only."""
+EVENT_KEYS = ('start','duration','tail_seconds','active_until','name','segment_start','segment_end','technique')
 
 
 def pick(value, keys):
@@ -7,18 +7,26 @@ def pick(value, keys):
 
 
 def score(data):
-    tracks=[]
-    for t in data['tracks']:
-        development=t.get('arrangement',t.get('plan',{}).get('development',{}))
-        sections=t.get('arrangement',{}).get('sections',t.get('plan',{}).get('sections',t.get('sections',[])))
-        tracks.append({**pick(t,('n','title','duration','form','process','lanes')),
-            'events':[pick(e,EVENT_KEYS) for e in t['events']],
-            'arrangement':{**pick(development,('mode','arc')),
-                'sections':[pick(s,('section_id','start','end','purpose','foreground')) for s in sections]}})
-    return {'schema':2,'album':data['album'],'tracks':tracks}
+    return {'schema':3,'album':data['album'],'tracks':[
+        {**pick(t,('n','title','duration')),'events':[pick(e,EVENT_KEYS) for e in t['events']]}
+        for t in data['tracks']]}
+
+
+def score_text(data):
+    lines=[]
+    for t in score(data)['tracks']:
+        lines.append(f"{t['n']:02d}. {t['title']}")
+        for e in t['events']:
+            lines.append(f"{e['start']:.3f}s +{e['duration']:.3f}s · {e['name']} · {e['technique']} · source {e['segment_start']:.3f}–{e['segment_end']:.3f}s")
+    return '\n'.join(lines)+'\n'
+
+
+def album(data):
+    return {**pick(data,('schema','id','day','catalog','number','title','artist','seed','duration','palette','turns','cover','cover_small','banner','score','downloads','assets','final')),
+        'tracks':[pick(t,('n','title','duration','src','wav')) for t in data['tracks']],
+        'credits':'Recordings and artistic direction by CROSS. Composed from the artist’s own sound collection.'}
 
 
 def provenance(data, album):
-    return {'schema':2,'album':album['id'],'artist':album['artist'],'day':album['day'],'seed':album['seed'],
-        'sources':[pick(c,('name','seconds','channels','sample_rate')) for c in data['sources']],
-        'description':'CROSS composes with recordings selected from the artist’s own sound collection. Chance helps shape their timing, layers and transformations.'}
+    return {'schema':3,'album':album['id'],'artist':album['artist'],'day':album['day'],
+        'sources':[pick(c,('name',)) for c in data['sources']]}

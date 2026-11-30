@@ -10,7 +10,7 @@ export class ScratchVoice {
   move(position,seconds) {
     this.target=Math.max(0,Math.min(this.duration-1/this.sourceRate,position));
     // A short continuous traversal between pointer samples, including reversal.
-    this.remaining=Math.max(1,Math.round(Math.max(.006,seconds,Math.abs(this.target-this.position)/8)*this.outputRate));
+    this.remaining=Math.max(1,Math.round(Math.max(.001,seconds)*this.outputRate));
   }
   stop() { this.active=false;this.remaining=0; }
   sample(channel,frame) {

@@ -58,6 +58,16 @@ try{
   };
   await publish('2026-11-18',first);
   const current=await jcall('/public/current','GET',undefined,null);assert.equal(current.id,first.id);
+  const repairPath='/internal/listener-assets',beforeRepair=(await jcall('/api/state')).jobs.find(j=>j.id===first.id).album;
+  const repair={id:first.id,expected:{'score.json':beforeRepair.assets['score.json'].sha256},assets:{'score.json':{sha256:'a'.repeat(64),bytes:123}}};
+  assert.equal((await call(repairPath,'POST',repair,null)).status,403);
+  assert.equal((await call(repairPath,'POST',repair,'admin')).status,403);
+  assert.equal((await call(repairPath,'POST',{...repair,assets:{'01.mp3':repair.assets['score.json']}},'run')).status,400);
+  assert.equal((await call(repairPath,'POST',{...repair,expected:{}},'run')).status,409);
+  await jcall(repairPath,'POST',repair,'run');
+  const repairedNotes=(await jcall('/api/state')).jobs.find(j=>j.id===first.id).album;
+  assert.deepEqual(repairedNotes,{...beforeRepair,assets:{...beforeRepair.assets,...repair.assets}});
+  assert.equal((await call(repairPath,'POST',repair,'run')).status,409);
   const media=await call(`/media/${first.id}/01.mp3`,'GET',undefined,null,{Range:'bytes=0-31'});assert.equal(media.status,206);assert.equal(media.headers.get('Content-Type'),'audio/mpeg');assert.equal(media.headers.get('Access-Control-Allow-Origin'),'*');assert.equal((await media.arrayBuffer()).byteLength,32);
   const s=await jcall('/api/select','POST',{album:first.id,track:1,note:'A private curation note'});
   const selectionDispatches=dispatches;

@@ -1,4 +1,4 @@
-import {ScratchVoice} from './scratch-voice.js';
+import {ScratchVoice} from './scratch-voice.js?v=physical-2';
 class VinylProcessor extends AudioWorkletProcessor {
   constructor() {
     super();this.voice=new ScratchVoice(sampleRate);

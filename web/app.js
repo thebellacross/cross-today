@@ -1,11 +1,11 @@
 import {$,time,get,loadAlbum,artist,element,local} from './client.js';
-import {loadRecord,grooveProgress} from './record.js?v=warm-inks-2';
+import {loadRecord} from './record.js?v=warm-inks-2';
 import {recordView,reduced} from './record-boot.js?v=warm-inks-2';
 import {TrackPicker} from './track-picker.js';
 import {SourceTimeline} from './source-timeline.js';
-import {initialTrack,listeningURL} from './listening-url.js';
-import {renderScore} from './score-view.js?v=motifs-1';
-import {ScratchAudio,SCRATCH_SECONDS_PER_TURN} from './scratch-audio.js';
+import {listeningURL} from './listening-url.js?v=first-track-2';
+import {renderScore} from './score-view.js?v=listener-3';
+import {ScratchAudio,SCRATCH_SECONDS_PER_TURN} from './scratch-audio.js?v=physical-2';
 const audio=$('audio'),record=$('record');
 const scratch=new ScratchAudio(audio);
 const trackPicker=new TrackPicker($('tracks'),$('track-count'),reduced);
@@ -21,13 +21,13 @@ function choose(i,position=0,resume=isPlaying()){
   finishDrag(false);
   if(!album)return;index=(i+album.tracks.length)%album.tracks.length;const t=album.tracks[index];seekPending=Math.min(position,t.duration-.001);
   audio.src=t.src;audio.load();$('track-title').textContent=t.title;$('sticky-title').textContent=t.title;
-  history.replaceState(null,'',listeningURL(location.href,album,index));trackPicker.select(index,engaged);
+  history.replaceState(null,'',listeningURL(location.href,album));trackPicker.select(index,engaged);
   if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:album.artist,album:album.catalog+' '+album.title,artwork:[{src:album.cover_small,sizes:'350x350',type:'image/jpeg'}]});}
   if(resume)play();update();
 }
 function albumSeek(seconds,resume=isPlaying()){finishDrag(false);seconds=Math.max(0,Math.min(album.duration-.01,seconds));let k=starts.findLastIndex(s=>s<=seconds);k=Math.max(0,k);if(k!==index)choose(k,seconds-starts[k],resume);else{audio.currentTime=seconds-starts[k];seekPending=null;if(resume&&audio.paused)play();}engaged=true;record.classList.add('engaged');update();}
 function update(){
-  if(!album)return;const t=album.tracks[index],position=drag?.active?drag.position:(seekPending??audio.currentTime??0),absolute=starts[index]+position,progress=absolute/album.duration;
+  if(!album)return;const t=album.tracks[index],position=drag?drag.position:(seekPending??audio.currentTime??0),absolute=starts[index]+position,progress=absolute/album.duration;
   $('time').textContent=`${time(position)} / ${time(t.duration)}`;$('seek').value=String(position/t.duration*1000);
   recordView.update(progress,album.turns);
   record.setAttribute('aria-valuenow',String(Math.round(progress*100)));record.setAttribute('aria-valuetext',`${t.title}, ${time(position)} of ${time(t.duration)}`);
@@ -53,27 +53,32 @@ function point(e){return recordView.point(e);}
 record.addEventListener('pointerenter',()=>{recordHovered=true;if(engaged)warmScratch();});
 record.addEventListener('pointerleave',()=>{recordHovered=false;});
 record.addEventListener('pointerdown',e=>{
-  if(!album||drag||!e.isPrimary||e.button!==0||e.target.closest('button'))return;const p=point(e);if(p.r>.49)return;
-  if(e.pointerType==='touch'&&!engaged&&p.r>=.085)return;
+  if(!album||drag||!e.isPrimary||e.button!==0||e.target.closest('button'))return;const p=point(e);if(p.r>.49||p.r<.10)return;
+  if(e.pointerType==='touch'&&!engaged)return;
   e.preventDefault();record.setPointerCapture(e.pointerId);
-  const gesture=drag={pointer:e.pointerId,angle:p.a,rotation:recordView.rotation,origin:seekPending??audio.currentTime,position:seekPending??audio.currentTime,x:e.clientX,y:e.clientY,moved:false,center:p.r<.085,wasPlaying:!audio.paused,active:false,stamp:e.timeStamp};
-  record.style.cursor='grabbing';record.dataset.scratching='preparing';
+  const gesture=drag={pointer:e.pointerId,angle:p.a,rotation:recordView.rotation,position:seekPending??audio.currentTime,moved:false,tracking:true,wasPlaying:!audio.paused,active:false,stamp:e.timeStamp};
+  // A hand stops the platter immediately, even while nearby PCM is loading.
+  recordView.handRotation=gesture.rotation;audio.pause();
+  record.style.cursor='grabbing';record.dataset.scratching='preparing';update();
   scratch.prepare(album.tracks[index],gesture.position).then(ready=>{
     if(!ready||drag!==gesture)return;
-    gesture.active=true;scratch.start(gesture.origin);audio.pause();
-    scratch.move(gesture.position,.016);record.dataset.scratching='active';
+    gesture.active=true;scratch.start(gesture.position);record.dataset.scratching='active';
     cancelAnimationFrame(frame);loop();
   }).catch(error=>{if(drag!==gesture||error.name==='AbortError')return;record.dataset.scratching='unavailable';announce('Scratching audio could not be prepared. Playback is still available; try dragging again.','scratch');});
 });
 record.addEventListener('pointermove',e=>{
-  if(!drag||e.pointerId!==drag.pointer)return;const p=point(e);let delta=p.a-drag.angle;
+  if(!drag||e.pointerId!==drag.pointer)return;const p=point(e);
+  const seconds=Math.max(.001,(e.timeStamp-drag.stamp)/1000);drag.stamp=e.timeStamp;
+  // The centre has no usable angular leverage. Re-anchor after crossing it.
+  if(p.r<.10){drag.tracking=false;return;}
+  if(!drag.tracking){drag.angle=p.a;drag.tracking=true;return;}
+  let delta=p.a-drag.angle;drag.angle=p.a;
   if(delta>Math.PI)delta-=2*Math.PI;if(delta< -Math.PI)delta+=2*Math.PI;
-  const seconds=Math.min(.08,Math.max(.006,(e.timeStamp-drag.stamp)/1000));drag.angle=p.a;drag.stamp=e.timeStamp;
-  drag.moved ||=Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>4;
-  if(!drag.moved||p.r<.04)return;
-  drag.rotation+=delta;recordView.handRotation=drag.rotation;
+  if(Math.abs(delta)<1e-7)return;
+  drag.moved=true;drag.rotation+=delta;recordView.handRotation=drag.rotation;
   drag.position=Math.max(0,Math.min(album.tracks[index].duration-.001,drag.position-delta/(2*Math.PI)*SCRATCH_SECONDS_PER_TURN));
-  scratch.move(drag.position,seconds);scratch.prepare(album.tracks[index],drag.position).catch(()=>{});update();
+  if(drag.active)scratch.move(drag.position,seconds);
+  scratch.prepare(album.tracks[index],drag.position).catch(()=>{});update();
 });
 function finishDrag(resume) {
   if(!drag)return;const gesture=drag;drag=null;scratch.cancel();
@@ -86,12 +91,7 @@ function finishDrag(resume) {
 }
 function endDrag(e){
   if(!drag||e.pointerId!==drag.pointer)return;
-  const gesture=drag,progress=(starts[index]+gesture.origin)/album.duration;
-  finishDrag(gesture.moved);
-  if(!gesture.moved){
-    if(gesture.center){gesture.wasPlaying?pause():play();}
-    else{albumSeek(grooveProgress(point(e),progress,album.turns,reduced.matches,recordView.rotationOffset)*album.duration,gesture.wasPlaying);}
-  }
+  finishDrag(true);
 }
 record.addEventListener('pointerup',endDrag);
 record.addEventListener('pointercancel',()=>finishDrag(true));
@@ -102,7 +102,7 @@ record.addEventListener('keydown',e=>{if(!album||e.target!==record)return;if(e.k
 $('enlarge').onclick=e=>{e.stopPropagation();$('zoom-slot').append(record);$('zoom').showModal();$('enlarge').hidden=true;};
 function unzoom(){if($('zoom').open)$('zoom').close();$('record-wrap').append(record);$('enlarge').hidden=false;}
 $('close-zoom').onclick=unzoom;$('zoom').addEventListener('close',unzoom);$('zoom').addEventListener('click',e=>{if(e.target===$('zoom'))unzoom();});
-$('share').onclick=()=>{if(!album)return;const u=listeningURL(location.href,album,index,{share:true,local});$('share-url').value=u.href;u.searchParams.set('embed','1');$('embed-code').value=`<iframe src="${u.href}" title="CROSS record" width="100%" height="700" allow="autoplay" loading="lazy"></iframe>`;$('share-dialog').showModal();};
+$('share').onclick=()=>{if(!album)return;const u=listeningURL(location.href,album,{share:true,local});$('share-url').value=u.href;u.searchParams.set('embed','1');$('embed-code').value=`<iframe src="${u.href}" title="CROSS record" width="100%" height="700" allow="autoplay" loading="lazy"></iframe>`;$('share-dialog').showModal();};
 document.querySelector('.close-dialog').onclick=()=>$('share-dialog').close();
 for(const [button,input]of [['copy-link','share-url'],['copy-embed','embed-code']])$(button).onclick=async()=>{try{await navigator.clipboard.writeText($(input).value);$('copy-status').textContent='Copied';}catch{$(input).select();$('copy-status').textContent='Select and copy the text above.';}};
 new IntersectionObserver(([entry])=>{playerVisible=entry.isIntersecting;update();},{threshold:0}).observe($('main-player'));
@@ -118,7 +118,7 @@ async function init(){
   $('seed').textContent=`seed ${album.seed}`;$('credits').textContent=album.credits;$('release-date').textContent=`released ${album.day}`;
   $('rules').textContent=album.final?'This is the final edition of the series. It remains available to listen to.':`A new edition arrives each day at midnight (Shanghai time).${album.rules.random_end?' Chance may also decide when the series ends.':''}`;
   let offset=0;album.tracks.forEach((track,k)=>{starts.push(offset);offset+=track.duration;const row=element('li');const b=element('button',{class:'track-play','aria-label':`Play ${track.title}`},'▶');b.onclick=()=>k===index?toggle():choose(k,0,true);const label=element('button',{class:'track-name'},track.title);label.onclick=()=>choose(k,0,true);const line=element('div');line.append(label,element('span',{class:'track-duration'},time(track.duration)));row.append(b,element('span',{class:'track-number'},`${k+1}.`),line);$('tracks').append(row);});
-  $('play').disabled=false;choose(initialTrack(location.href,album),0,false);
+  $('play').disabled=false;choose(0,0,false);
   if(new URLSearchParams(location.search).has('embed')){document.querySelector('.artist-music').hidden=true;document.querySelector('footer').hidden=true;}
   await loadScore();
 }
@@ -137,3 +137,6 @@ async function loadScore(){
 $('score-retry').onclick=loadScore;
 initArtist().catch(()=>{const link=element('a',{href:'https://bellacrossmusic.bandcamp.com/'},'Browse the discography on Bandcamp');$('discography').append(link);});
 init().catch(e=>{announce(e.message);$('track-title').textContent='No playable edition';});
+
+// Returning to a cached page is also a fresh visit to today's edition.
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});

@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 const target=process.env.TEST_SITE||'http://127.0.0.1:8767/';
 const out=process.env.TEST_OUTPUT||'.state/scratching-2026-11-28/audio';mkdirSync(out,{recursive:true});
+let proxy;const raw=process.env.HTTPS_PROXY||process.env.https_proxy;
+if(raw){const u=new URL(raw);proxy={server:u.origin,bypass:'127.0.0.1,localhost'};if(u.username)proxy.username=decodeURIComponent(u.username);if(u.password)proxy.password=decodeURIComponent(u.password);}
 const results=[];
 for(const [name,type,options,context]of [['chrome',chromium,{channel:'chrome'},{viewport:{width:1512,height:850}}],['webkit-mobile',webkit,{},devices['iPhone 13']]]){
- const browser=await type.launch({headless:true,...options});
+ if(process.env.TEST_BROWSER&&process.env.TEST_BROWSER!==name)continue;
+ const browser=await type.launch({headless:true,...options,proxy});
  try{
   const page=await browser.newPage(context),errors=[],ranges=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
@@ -48,8 +51,31 @@ for(const [name,type,options,context]of [['chrome',chromium,{channel:'chrome'},{
   await page.locator('#play').click();await page.waitForFunction(()=>document.querySelector('#audio').paused);
   // Scratching a paused recording auditions it, but release preserves pause.
   p=point(-.9);await page.mouse.move(p.x,p.y);await page.mouse.down();await page.locator('#record[data-scratching=active]').waitFor();p=point(-.5);await page.mouse.move(p.x,p.y,{steps:5});await page.mouse.up();assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);
+  // Clicking a different radius must never seek or select a different track.
+  const current=()=>page.locator('#audio').evaluate(a=>({time:a.currentTime,src:a.src,paused:a.paused}));
+  const still=await current();
+  for(const radius of [.16,.44]){
+   const q={x:g.x+g.w*(.5+Math.sin(.4)*radius),y:g.y+g.center-g.w*g.tilt*Math.cos(.4)*radius};
+   await page.mouse.click(q.x,q.y);const after=await current();
+   assert.equal(after.src,still.src);assert.equal(after.paused,true);assert.ok(Math.abs(after.time-still.time)<.001);
+  }
+  p=point(0);await page.mouse.move(p.x,p.y);await page.mouse.down();
+  await page.locator('#record[data-scratching=active]').waitFor();
+  const origin=(await current()).time;
+  for(let i=1;i<=24;i++){p=point(Math.PI/2*i/24);await page.mouse.move(p.x,p.y);}
+  await page.mouse.up();assert.ok(Math.abs((await current()).time-(origin-.45))<.002,'Quarter-turn must move exactly 0.45 seconds, irrespective of track duration');
+  // Crossing the label resets angular leverage instead of introducing a half-turn.
+  p=point(0);await page.mouse.move(p.x,p.y);await page.mouse.down();
+  await page.mouse.move(g.x+g.w*.5,g.y+g.center);p=point(Math.PI);await page.mouse.move(p.x,p.y);
+  await page.mouse.up();assert.ok(Math.abs((await current()).time-(origin-.45))<.002);
+  // Crossing the angular seam must use the small continuous displacement.
+  p=point(Math.PI-.1);await page.mouse.move(p.x,p.y);await page.mouse.down();p=point(-Math.PI+.1);await page.mouse.move(p.x,p.y);await page.mouse.up();
+  assert.ok(Math.abs((await current()).time-(origin-.45-.2/(2*Math.PI)*1.8))<.002);
+  // The top seek bar still supports deliberate large jumps.
+  await page.locator('#seek').evaluate(e=>{e.value='500';e.dispatchEvent(new Event('input',{bubbles:true}));});
+  assert.ok(await page.locator('#audio').evaluate(a=>Math.abs(a.currentTime/a.duration-.5)<.01));
   assert.ok(ranges.every(value=>/^bytes=\d+-\d+$/.test(value)));assert.ok(ranges.every(value=>{const [a,b]=value.slice(6).split('-').map(Number);return b-a+1<=1152000;}));
-  assert.deepEqual(errors,[]);results.push({browser:name,status:'passed',peakRms:Math.max(...levels),heldPeak:stopped,rangeRequests:ranges.length,checks:['no audio prefetch before interaction','audible forward and reverse scratching','hand-speed playback and position','held record is silent','playing control stays active','release resumes from scratch position','pointer cancellation resumes','paused audition stays paused','bounded PCM requests'],errors});
+  assert.deepEqual(errors,[]);results.push({browser:name,status:'passed',peakRms:Math.max(...levels),heldPeak:stopped,rangeRequests:ranges.length,checks:['no audio prefetch before interaction','audible forward and reverse scratching','hand-speed playback and position','held record is silent','playing control stays active','release resumes from scratch position','pointer cancellation resumes','paused audition stays paused','bounded PCM requests','clicking does not seek or change tracks','quarter-turn moves 0.45 seconds','centre crossing does not jump','angular seam is continuous','top seek bar still works'],errors});
  }catch(error){results.push({browser:name,status:'failed',error:error.stack});}
  finally{await browser.close();}
  console.log(JSON.stringify(results.at(-1)));

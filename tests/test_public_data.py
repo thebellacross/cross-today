@@ -5,7 +5,7 @@ from test_story import recordings
 from music.common import config,file_hash
 from music.album import create_album
 from music.public_data import score,album as public_album
-from music.titles import title_for,album_title
+from music.titles import title_for,album_title,finalize_titles
 import numpy as np
 
 
@@ -41,11 +41,13 @@ def test_album_exports_keep_full_replay_private_and_names_independent(recordings
             assert 'Engine' not in z.read('credits.txt').decode()
 
 
-def test_process_titles_use_sequence_numbers_and_keep_album_independent():
+def test_identical_generated_names_get_group_numbers_and_album_stays_independent():
     rng=np.random.default_rng(4);reports=[]
     for i in range(30):
         r={'process':'weave-and-reprise','plan':{'development':{'mode':'motivic'}}}
         r['title']=title_for(r,rng,[x['title'] for x in reports]);reports.append(r)
+    assert len({r['title'] for r in reports})==1
+    finalize_titles(reports)
     assert len({r['title'] for r in reports})==30
     assert all(len(r['title'].split())<=5 for r in reports)
     title,basis=album_title(reports,rng)

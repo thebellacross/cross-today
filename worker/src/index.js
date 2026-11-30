@@ -2,6 +2,7 @@ import {handleStudio,preferenceSnapshot,dispatchStudio,queuePreparation} from '.
 import {SignJWT, jwtVerify} from 'jose';
 import defaults from '../../config.json';
 import {publicScore,publicProvenance,editionTitles} from '../../web/public-data.js';
+import {purposefulTitles,titleHistory} from './listener-titles.js';
 import {GitHubBucket, reserveWrite} from './storage.js';
 import {localClock,validDay,plan,retryable,safeHash,safeAsset,mime,eligibleForCleanup} from './logic.js';
 
@@ -120,7 +121,7 @@ export class Coordinator {
         const number=(await this.store.get('next-number'))??config.series.first_number;
         const seed=String(BigInt('0x'+crypto.randomUUID().replaceAll('-','').slice(0,15)));
         const odds=Math.max(1,config.series.last_odds+1-number);const endDraw=crypto.getRandomValues(new Uint32Array(1))[0]/2**32;
-        j={id:jobId,day,number,seed,config,preference:await preferenceSnapshot(this),final_decision:config.series.random_end&&endDraw<1/odds,sources:sources.map(({hash,name,tags,extension,bytes})=>({hash,name,tags,extension,bytes})),status:'queued',attempts:0,publish,created:now};
+        j={id:jobId,day,number,seed,config,title_history:titleHistory(await this.list('job:'),day).counts,preference:await preferenceSnapshot(this),final_decision:config.series.random_end&&endDraw<1/odds,sources:sources.map(({hash,name,tags,extension,bytes})=>({hash,name,tags,extension,bytes})),status:'queued',attempts:0,publish,created:now};
         await this.store.put('next-number',number+1);
       }
       if(manual&&j.status==='failed'){j.attempts=0;j.retry_after=0;}
@@ -182,20 +183,28 @@ export class Coordinator {
     }
     // Replace listener documents without changing audio, the seed, or replay data.
     if(p==='/internal/listener-assets'&&method==='POST') {
-      const b=await body(),allowed=new Set(['score.json','score.txt','provenance.json','credits.txt','album-mp3.zip','album-wav.zip']);
+      const b=await body(),renaming=b.title_revision==='purposeful-numbers-1',allowed=new Set(['score.json','score.txt','provenance.json','credits.txt','album-mp3.zip','album-wav.zip']);
       const entries=Object.entries(b.assets||{});
-      if(!/^album-\d{4}-\d{2}-\d{2}$/.test(b.id)||!entries.length||entries.some(([name,v])=>!allowed.has(name)||!safeHash(v?.sha256)||!Number.isSafeInteger(v?.bytes)||v.bytes<1))return json({error:'Invalid listener asset update'},400);
+      if(!/^album-\d{4}-\d{2}-\d{2}$/.test(b.id)||!entries.length||entries.some(([name,v])=>(!allowed.has(name)&&!(renaming&&/^\d{2}\.mp3$/.test(name)))||!safeHash(v?.sha256)||!Number.isSafeInteger(v?.bytes)||v.bytes<1))return json({error:'Invalid listener asset update'},400);
       return this.atomic(async()=>{
         const j=await this.store.get('job:'+b.id);
         if(!j?.album||!['published','ready'].includes(j.status))return json({error:'Edition unavailable'},409);
         if(entries.some(([name])=>j.album.assets[name]?.sha256!==b.expected?.[name]))return json({error:'Listener assets changed; read the edition again'},409);
-        await this.store.put('listener-assets-history:'+b.id+':'+id(),{time:Date.now(),assets:structuredClone(j.album.assets)});
+        let titles;
+        if(renaming){
+          if(JSON.stringify(b.expected_titles)!==JSON.stringify(j.album.tracks.map(t=>t.title)))return json({error:'Track titles changed; read the edition again'},409);
+          if(entries.some(([name])=>name.endsWith('.mp3')&&!j.album.tracks.some(t=>t.src===name)))return json({error:'Unknown track metadata'},400);
+          try{titles=purposefulTitles(j.album,titleHistory(await this.list('job:'),j.day).counts);}catch{return json({error:'Edition does not use the audited naming rule'},409);}
+        }
+        await this.store.put('listener-assets-history:'+b.id+':'+id(),{time:Date.now(),assets:structuredClone(j.album.assets),tracks:structuredClone(j.album.tracks),title_revision:j.album.title_revision||null});
         for(const [name,v]of entries)j.album.assets[name]={sha256:v.sha256,bytes:v.bytes};
+        if(titles){j.album.tracks=j.album.tracks.map((t,i)=>({...t,...titles[i]}));j.album.title_revision=b.title_revision;}
         await this.store.put('job:'+b.id,j);
         if((await this.store.get('current'))?.id===b.id)await this.store.put('current',j.album);
         return json({ok:true,id:b.id,updated:entries.map(([name])=>name)});
       });
     }
+    if(p==='/internal/title-history'&&method==='GET')return json(titleHistory(await this.list('job:')));
     if(p==='/public/current'){const current=await this.store.get('current');return json(publicAlbum(current,origin),current?200:404);}
     if(p.startsWith('/public/album/')){const jobId=p.slice('/public/album/'.length);if(!/^album-\d{4}-\d{2}-\d{2}$/.test(jobId))return json({error:'Not found'},404);const j=await this.store.get('job:'+jobId);return j?.status==='published'?json(publicAlbum(j.album,origin)):json({error:'Edition unavailable'},404);}
     if(p==='/public/catalog')return json((await this.list('catalog:')).sort((a,b)=>b.day.localeCompare(a.day)).map(c=>({...editionTitles(c),cover:`${origin}/catalog/${c.id}/cover-small.jpg`})));

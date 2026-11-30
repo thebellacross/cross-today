@@ -22,7 +22,7 @@ def score_text(data):
 
 
 def album(data):
-    return {**pick(data,('schema','id','day','catalog','number','title','artist','seed','duration','palette','turns','cover','cover_small','banner','score','downloads','assets','final')),
+    return {**pick(data,('schema','id','day','catalog','number','title','title_revision','artist','seed','duration','palette','turns','cover','cover_small','banner','score','downloads','assets','final')),
         'tracks':[pick(t,('n','title','duration','src','wav')) for t in data['tracks']],
         'credits':'Recordings and artistic direction by CROSS. Composed from the artist’s own sound collection.'}
 

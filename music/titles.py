@@ -1,8 +1,11 @@
 """Seeded source-word combinations and composition methods, as in the early editions."""
+from collections import Counter
+from copy import deepcopy
+from itertools import permutations
 from pathlib import Path
 import re
 
-VERSION = 'source-word-chance-titles-5'
+VERSION = 'source-word-chance-titles-6'
 IGNORED = {'audio', 'freeze', 'wav', 'aif', 'the'}
 
 
@@ -28,20 +31,40 @@ def draw_words(words, rng):
     return [str(w) for w in rng.choice(words, size=min(2, len(words)), replace=False)] if words else ['Fragment']
 
 
-def title_for(report, rng, used=(), index=None):
+def title_for(report, rng, used=(), index=None, history=None):
     words = source_words([report])
     selected = draw_words(words, rng)
     method = method_for(report)
-    index = int(index or report.get('n') or len(used) + 1)
-    base = ' '.join(selected + [method])
-    title = f'{base} {index:02d}'
-    while title in used:
-        index += 1
-        title = f'{base} {index:02d}'
+    title = ' '.join(selected + [method])
+    # Prefer an unused combination of this track's own source words when one
+    # exists. Use a copied RNG so naming retries cannot change later music seeds.
+    unavailable = set(history or {}) | set(used)
+    if title in unavailable and words:
+        candidates = [list(pair) for pair in permutations(words, min(2, len(words)))
+                      if ' '.join(list(pair) + [method]) not in unavailable]
+        if candidates:
+            selected = candidates[int(deepcopy(rng).integers(len(candidates)))]
+            title = ' '.join(selected + [method])
     report['title_basis'] = {'version': VERSION, 'scope': 'track', 'source_words': words,
-        'selected_words': selected, 'method': method, 'ordinal': index,
-        'meaning': 'Seeded draw of up to two words from all used source names, then the engine-selected main technique or composition form and track number. Source words do not assert the whole track’s key, mood or location.'}
+        'selected_words': selected, 'method': method, 'base_title': title,
+        'meaning': 'Seeded draw of up to two words from all used source names, then the engine-selected main technique or composition form. A suffix is added only to distinguish identical names across the edition history.'}
     return title
+
+
+def finalize_titles(reports, history=None):
+    """Number only same-name groups, independently of playlist position."""
+    bases = [r.get('title_basis', {}).get('base_title', r['title']) for r in reports]
+    counts = Counter(history or {}) + Counter(bases)
+    seen = Counter(history or {})
+    for report, base in zip(reports, bases):
+        seen[base] += 1
+        report['title'] = f'{base} {seen[base]:02d}' if counts[base] > 1 else base
+        basis = report.setdefault('title_basis', {})
+        report['naming'] = {'version': 'purposeful-numbers-1', 'base': base, 'number': seen[base]}
+        basis['base_title'] = base
+        basis['disambiguation'] = ({'kind': 'same-title', 'number': seen[base], 'count': counts[base]}
+                                   if counts[base] > 1 else None)
+    return reports
 
 
 def album_title(reports, rng):
@@ -49,7 +72,7 @@ def album_title(reports, rng):
     methods = list(dict.fromkeys(method_for(r) for r in reports))
     forms = list(dict.fromkeys(str(r.get('form') or r.get('plan', {}).get('form') or 'composition').title() for r in reports))
     method = methods[0] if len(methods) == 1 else forms[0] if len(forms) == 1 else 'Mixed Forms'
-    used = {r.get('title', '').rsplit(' ', 1)[0] for r in reports}
+    used = {r.get('title_basis', {}).get('base_title', r.get('title', '')) for r in reports}
     selected = []
     for _ in range(20):
         selected = draw_words(words, rng)

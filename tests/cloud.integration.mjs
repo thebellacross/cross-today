@@ -148,6 +148,19 @@ try{
   const privateResponse=await call(pinned,'GET',undefined,'run');assert.equal(privateResponse.status,200);assert.equal(privateResponse.headers.get('Cache-Control'),'private, no-store');assert.deepEqual(Buffer.from(await privateResponse.arrayBuffer()),replay);
   const slice=await call(pinned,'GET',undefined,'run',{Range:'bytes=0-31'});assert.equal(slice.status,206);assert.deepEqual(Buffer.from(await slice.arrayBuffer()),replay.subarray(0,32));
   await jcall('/internal/permanent/'+replayKey,'PUT',Buffer.from('wrong replay'),'run');assert.equal((await call(pinned,'GET',undefined,'run')).status,409);
+  const titleFixture={title_basis:{version:'source-word-chance-titles-5'},tracks:fixture.tracks.map((t,i)=>({...t,title:`${i===0?'Unique Loops':'Fragment Fusion'} ${String(t.n).padStart(2,'0')}`}))};
+  const namingAlbum=await publish('2026-11-24',null,titleFixture);
+  const rename={id:namingAlbum.id,title_revision:'purposeful-numbers-1',expected_titles:namingAlbum.tracks.map(t=>t.title),expected:{'score.json':namingAlbum.assets['score.json'].sha256},assets:{'score.json':{sha256:'b'.repeat(64),bytes:123}}};
+  assert.equal((await call('/internal/title-history','GET',undefined,null)).status,403);
+  assert.equal((await call('/internal/listener-assets','POST',{...rename,expected_titles:[]},'run')).status,409);
+  await jcall('/internal/listener-assets','POST',rename,'run');
+  const renamed=(await jcall('/api/state')).jobs.find(j=>j.id===namingAlbum.id).album;
+  assert.equal(renamed.tracks[0].title,'Unique Loops');assert.equal(renamed.tracks[0].naming.number,1);
+  const priorNames=await jcall('/internal/title-history','GET',undefined,'run');
+  const tomorrow=await jcall('/api/generate','POST',{day:'2026-11-25'});
+  const namingJob=await jcall(`/internal/jobs/${tomorrow.id}/claim`,'POST',{run:'naming-history'},'run');
+  assert.deepEqual(namingJob.title_history,priorNames.counts);
+  const retried=await jcall(`/internal/jobs/${tomorrow.id}/claim`,'POST',{run:'naming-history'},'run');assert.deepEqual(retried.title_history,namingJob.title_history);
   if(free){assert.ok(github.privateRedirects>0);const boundary=await call(`/api/exports/${edition.id}?download=1`,'GET',undefined,'admin',{Range:`bytes=${8*1024*1024-16}-${8*1024*1024+15}`});assert.equal(boundary.status,206);assert.deepEqual(new Uint8Array(await boundary.arrayBuffer()),new Uint8Array(32).fill(37));assert.ok(!JSON.stringify(await jcall('/public/selected','GET',undefined,null)).includes('private-fixture'));github.private=false;assert.equal((await call('/internal/cache/'+'a'.repeat(64)+'/manifest.json','PUT',new Uint8Array([1,2]),'run')).status,409);}
   console.log((free?'FREE GITHUB BACKEND ':'R2 BACKEND ')+ 'PASS: authentication, CSRF, explicit empty-source error, config/note/playlist concurrency, resumable upload identity, job and copy deduplication, retry snapshot, atomic publication, Range/CORS, permanent Selected after cleanup, multipart export with private cache policy, durable export history and failed-day recovery.');
 }finally{await mf.dispose();}

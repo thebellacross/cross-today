@@ -14,9 +14,9 @@ from .common import ROOT,config,digest,file_hash,save_json,run_audio,ffmpeg
 from .engine import render
 from .artwork import analyze,palette,cover
 
-def title_for(score,rng,index,used=()):
+def title_for(score,rng,index,used=(),history=None):
     from .titles import title_for as generated_title
-    return generated_title(score,rng,used,index=index)
+    return generated_title(score,rng,used,index=index,history=history)
 
 def download_archives(output,extension,limit=1024**3):
     """Independent ZIP volumes stay comfortably below GitHub's per-asset limit."""
@@ -37,7 +37,7 @@ def download_archives(output,extension,limit=1024**3):
         downloads[label]=name
     return downloads
 
-def create_album(snapshot,cache,output,seed,day,number=0,settings=None,short=None,final_override=None,preference=None):
+def create_album(snapshot,cache,output,seed,day,number=0,settings=None,short=None,final_override=None,preference=None,title_history=None):
     cfg=settings or config();g=dict(cfg['generation']);g['engine_ref']=cfg.get('engine_ref');g['output_sample_rate']=48000;rng=np.random.default_rng(seed)
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     if not snapshot.get('clips'):raise ValueError('No valid sound materials; album not generated.')
@@ -71,7 +71,7 @@ def create_album(snapshot,cache,output,seed,day,number=0,settings=None,short=Non
             score['plan']['context']=pref.get('profile',{}).get('id','open')
             for event in score['events']:event.pop('feature_frames',None)
         else:samples,score=render(snapshot['clips'],cache,track_seed,duration,g,age=0 if pure else min(number/180,1),pure=pure,feed=feed)
-        name=title_for(score,rng,index,[t["title"] for t in tracks]);score.update({'n':index,'title':name,'seed':str(track_seed),'duration':len(samples)/g['sample_rate']})
+        name=title_for(score,rng,index,[t["title"] for t in tracks],history=title_history);score.update({'n':index,'title':name,'seed':str(track_seed),'duration':len(samples)/g['sample_rate']})
         wav=output/f'{index:02d}.wav';mp3=output/f'{index:02d}.mp3'
         # Float PCM transport avoids quantising the final stereo master down to the source cache's 16 bits.
         raw=output/f'.{index:02d}.f32';raw.write_bytes(np.asarray(samples,dtype='<f4').tobytes())
@@ -85,11 +85,13 @@ def create_album(snapshot,cache,output,seed,day,number=0,settings=None,short=Non
         print(f'Rendered {index}/{count}: {score["form"]}, {durations[-1]:.1f}s',flush=True)
     colors=palette(np.average(moods,axis=0,weights=durations));turns=cover(rings,durations,colors,output,ROOT/'web/assets/artist/bellacross.jpg')
     number=int(number);catalog=f'{cfg["series"]["catalog_prefix"]}{number:03d}'
-    from .titles import album_title
+    from .titles import album_title,finalize_titles
+    finalize_titles(scores,title_history)
+    for track,score in zip(tracks,scores):track.update(title=score['title'],naming=score['naming'])
     title,title_basis=album_title(scores,rng)
     for track in tracks:
         temporary=output/(str(track['n'])+'.tagged.mp3')
-        run_audio(['-y','-i',output/track['src'],'-i',output/'cover.png','-map','0:a','-map','1:v','-c:a','copy','-c:v','mjpeg','-id3v2_version','3','-metadata',f'album={catalog} {title}','-metadata',f'date={day}','-metadata:s:v','title=Album cover','-metadata:s:v','comment=Cover (front)',temporary])
+        run_audio(['-y','-i',output/track['src'],'-i',output/'cover.png','-map','0:a','-map','1:v','-c:a','copy','-c:v','mjpeg','-id3v2_version','3','-metadata',f'title={track["title"]}','-metadata',f'album={catalog} {title}','-metadata',f'date={day}','-metadata:s:v','title=Album cover','-metadata:s:v','comment=Cover (front)',temporary])
         temporary.replace(output/track['src'])
     odds=max(1,cfg['series']['last_odds']+1-number)
     final=bool(cfg['series']['random_end'] and rng.integers(odds)==0) if final_override is None else bool(final_override)
@@ -102,7 +104,7 @@ def create_album(snapshot,cache,output,seed,day,number=0,settings=None,short=Non
                 'runtime':{'python':sys.version.split()[0],'platform':platform.system()+' '+platform.machine(),'numpy':np.__version__,'ffmpeg':subprocess.check_output([ffmpeg(),'-version'],text=True).splitlines()[0]}}
     provenance['config']['generation']=g
     from .public_data import score as public_score, provenance as public_provenance
-    replay={'album':album['id'],'tracks':scores}
+    replay={'album':album['id'],'tracks':scores,'title_history':title_history or {}}
     save_json(output/'.replay.json',replay)
     save_json(output/'score.json',public_score(replay))
     save_json(output/'provenance.json',public_provenance(provenance,album))

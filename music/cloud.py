@@ -224,7 +224,7 @@ class Cloud:
         folder=ROOT/'output'/job_id;cache=ROOT/'.cache/audio'
         snapshot=self.material_snapshot(job,cache)
         print('Material snapshot validated; rendering album.',flush=True)
-        album=create_album(snapshot,cache,folder,int(job['seed']),job['day'],job['number'],settings=job['config'],final_override=job['final_decision'],preference=job.get('preference'))
+        album=create_album(snapshot,cache,folder,int(job['seed']),job['day'],job['number'],settings=job['config'],final_override=job['final_decision'],preference=job.get('preference'),title_history=job.get('title_history'))
         if album.get('private_replay'):self.private_put(album['private_replay']['key'],folder/'.replay.json')
         print('Album files complete; uploading generated assets.',flush=True)
         self.upload_assets(job_id,folder,album)

@@ -22,7 +22,7 @@ function publicAlbum(a,origin) {
     cover:base+a.cover,cover_small:base+a.cover_small,banner:base+a.banner,score:base+a.score,
     assets:Object.fromEntries(Object.entries(a.assets||{}).filter(([k])=>/\.(png|jpg|webp|mp3|wav)$/.test(k))),
     rules:{timezone:a.rules.timezone,publish_hour:a.rules.publish_hour,keep_releases:a.rules.keep_releases,random_end:a.rules.random_end},
-    credits:'Recordings and artistic direction by CROSS. Composed from the artist’s own sound collection.',
+    credits:"Recordings and curation by CROSS. Composed from the artist's selected sound materials using a seeded, independent implementation of the Chance structures.",
     downloads:Object.fromEntries(Object.entries(a.downloads).map(([k,v])=>[k,base+v]))};
 }
 async function adminAuth(request,env) {

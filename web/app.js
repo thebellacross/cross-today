@@ -1,6 +1,6 @@
 import {$,time,get,loadAlbum,artist,element,local} from './client.js';
-import {loadRecord} from './record.js?v=warm-inks-2';
-import {recordView,reduced} from './record-boot.js?v=warm-inks-2';
+import {loadRecord} from './record.js?v=mobile-controls-1';
+import {recordView,reduced} from './record-boot.js?v=mobile-controls-1';
 import {TrackPicker} from './track-picker.js';
 import {SourceTimeline} from './source-timeline.js';
 import {listeningURL} from './listening-url.js?v=first-track-2';
@@ -31,9 +31,9 @@ function update(){
   $('time').textContent=`${time(position)} / ${time(t.duration)}`;$('seek').value=String(position/t.duration*1000);
   recordView.update(progress,album.turns);
   record.setAttribute('aria-valuenow',String(Math.round(progress*100)));record.setAttribute('aria-valuetext',`${t.title}, ${time(position)} of ${time(t.duration)}`);
-  $('play').classList.toggle('playing',isPlaying());$('play').setAttribute('aria-label',isPlaying()?'Pause':'Play');$('sticky-play').textContent=isPlaying()?'Ⅱ':'▶';
+  for(const button of [$('play'),$('sticky-play')]){button.classList.toggle('playing',isPlaying());button.setAttribute('aria-label',isPlaying()?'Pause':'Play');}
   $('sticky').hidden=playerVisible||!engaged;
-  document.querySelectorAll('.track-play').forEach((e,k)=>{const playing=k===index&&isPlaying();e.textContent=playing?'Ⅱ':'▶';e.setAttribute('aria-label',`${playing?'Pause':'Play'} ${album.tracks[k].title}`);});
+  document.querySelectorAll('.track-play').forEach((e,k)=>{const playing=k===index&&isPlaying();e.classList.toggle('playing',playing);e.setAttribute('aria-label',`${playing?'Pause':'Play'} ${album.tracks[k].title}`);});
   if(score&&engaged){
     $('hearing').hidden=false;
     sourceTimeline.update(score.tracks[index],position);
@@ -113,11 +113,10 @@ async function initArtist(){
 }
 async function init(){
   album=await loadAlbum();document.title=`${album.catalog} ${album.title} | ${album.artist||'CROSS'}`;$('album-title').textContent=album.catalog+' '+album.title;
-  $('sticky-cover').src=album.cover_small;
-  loadRecord($('grooves'),album).catch(()=>announce('The record image could not be loaded. Audio playback is still available; refresh to try the image again.'));
+  loadRecord($('grooves'),album,$('sticky-cover')).catch(()=>announce('The record image could not be loaded. Audio playback is still available; refresh to try the image again.'));
   $('seed').textContent=`seed ${album.seed}`;$('credits').textContent=album.credits;$('release-date').textContent=`released ${album.day}`;
   $('rules').textContent=album.final?'This is the final edition of the series. It remains available to listen to.':`A new edition arrives each day at midnight (Shanghai time).${album.rules.random_end?' Chance may also decide when the series ends.':''}`;
-  let offset=0;album.tracks.forEach((track,k)=>{starts.push(offset);offset+=track.duration;const row=element('li');const b=element('button',{class:'track-play','aria-label':`Play ${track.title}`},'▶');b.onclick=()=>k===index?toggle():choose(k,0,true);const label=element('button',{class:'track-name'},track.title);label.onclick=()=>choose(k,0,true);const line=element('div');line.append(label,element('span',{class:'track-duration'},time(track.duration)));row.append(b,element('span',{class:'track-number'},`${k+1}.`),line);$('tracks').append(row);});
+  let offset=0;album.tracks.forEach((track,k)=>{starts.push(offset);offset+=track.duration;const row=element('li');const b=element('button',{class:'track-play','aria-label':`Play ${track.title}`});b.append($('play').firstElementChild.cloneNode(true));b.onclick=()=>k===index?toggle():choose(k,0,true);const label=element('button',{class:'track-name'},track.title);label.onclick=()=>choose(k,0,true);const line=element('div');line.append(label,element('span',{class:'track-duration'},time(track.duration)));row.append(b,element('span',{class:'track-number'},`${k+1}.`),line);$('tracks').append(row);});
   $('play').disabled=false;choose(0,0,false);
   if(new URLSearchParams(location.search).has('embed')){document.querySelector('.artist-music').hidden=true;document.querySelector('footer').hidden=true;}
   await loadScore();

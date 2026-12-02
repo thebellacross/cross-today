@@ -95,21 +95,28 @@ export async function drawGalaxy(canvas, album) {
   canvas.dataset.ready='true';
 }
 
-export async function loadRecord(image,album) {
+export async function loadRecord(image,album,flatImage=null) {
+  // Share the already rendered bitmap; the thumbnail never uses the raw cover.
+  async function copyFlatImage(){
+    if(!flatImage)return;
+    flatImage.src=image.currentSrc||image.src;
+    await flatImage.decode();flatImage.dataset.ready='true';
+  }
   const checksum=album.assets?.['cover.png']?.sha256;
   if(image.dataset.previewId===album.id && image.dataset.previewHash===checksum) {
     try {
-      await image.decode();image.dataset.ready='true';image.dataset.renderPath='prepared';return;
+      await image.decode();await copyFlatImage();image.dataset.ready='true';image.dataset.renderPath='prepared';return;
     }catch{/* An unavailable prepared image falls back to the release itself. */}
   }
   image.src=new URL('./assets/record-outline.svg',import.meta.url).href;
   image.dataset.ready='false';
+  if(flatImage){flatImage.src=image.src;flatImage.dataset.ready='false';}
   const canvas=document.createElement('canvas');
   await drawGalaxy(canvas,album);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.86));
   if(!blob)throw Error('The record image could not be prepared.');
   const url=URL.createObjectURL(blob);
-  try { image.src=url;await image.decode();image.dataset.ready='true';image.dataset.renderPath='release'; }
+  try { image.src=url;await image.decode();await copyFlatImage();image.dataset.ready='true';image.dataset.renderPath='release'; }
   finally { URL.revokeObjectURL(url); }
 }
 

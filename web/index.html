@@ -10,7 +10,7 @@
   <link rel="preload" as="image" href="assets/record-outline.svg" fetchpriority="high">
   <link rel="icon" href="assets/artist/bellacross.jpg">
   <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="listening.css?v=edition-url-1">
+<link rel="stylesheet" href="listening.css?v=mobile-controls-1">
 </head>
 <body class="listening-page">
 <div class="site">
@@ -20,13 +20,13 @@
       <h1 id="album-title">CROSS</h1>
       <p class="byline">by <a class="artist-name" href="#artist">CROSS</a></p>
       <div class="player" id="main-player">
-        <button class="play" id="play" aria-label="Play" disabled><span></span></button>
+        <button class="play" id="play" aria-label="Play" disabled><svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="icon-play" d="M6 3 21 12 6 21Z"/><path class="icon-pause" d="M6 3h4v18H6zM14 3h4v18h-4z"/></svg></button>
         <div class="transport">
           <div class="playing-label"><strong id="track-title">Loading album…</strong><span id="time">0:00 / 0:00</span></div>
           <div class="seek-row">
             <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Track playback position">
-            <button id="previous" aria-label="Previous track">▮◀</button>
-            <button id="next" aria-label="Next track">▶▮</button>
+            <button id="previous" aria-label="Previous track"><svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h3v16H3zM21 4 8 12 21 20Z"/></svg></button>
+            <button id="next" aria-label="Next track"><svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 4h3v16h-3zM3 4 16 12 3 20Z"/></svg></button>
           </div>
         </div>
       </div>
@@ -88,11 +88,11 @@
   </main>
   <footer><a class="artist-name" href="./">CROSS</a></footer>
 </div>
-<div id="sticky" hidden><img id="sticky-cover" alt=""><span id="sticky-title"></span><button id="sticky-play" aria-label="Play or pause">▶</button></div>
+<div id="sticky" hidden><div id="sticky-art" aria-hidden="true"><img id="sticky-cover" src="assets/record-outline.svg" alt="" draggable="false"><img id="sticky-hub" class="artist-avatar" src="assets/artist/bellacross.jpg" alt="" draggable="false"></div><span id="sticky-title"></span><button id="sticky-play" aria-label="Play"><svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="icon-play" d="M6 3 21 12 6 21Z"/><path class="icon-pause" d="M6 3h4v18H6zM14 3h4v18h-4z"/></svg></button></div>
 <dialog id="zoom"><button id="close-zoom" aria-label="Close enlarged record">×</button><div id="zoom-slot"></div></dialog>
 <dialog id="share-dialog"><button class="close-dialog" aria-label="Close share">×</button><h2>Share this record</h2><label>Link<input id="share-url" readonly></label><button id="copy-link">Copy link</button><label>Embed<textarea id="embed-code" readonly></textarea></label><button id="copy-embed">Copy embed</button><p id="copy-status" role="status"></p></dialog>
 <audio id="audio" preload="metadata" crossorigin="anonymous"></audio>
-<script type="module" src="record-boot.js?v=warm-inks-2"></script>
-<script type="module" src="app.js?v=listener-scratch-3"></script>
+<script type="module" src="record-boot.js?v=mobile-controls-1"></script>
+<script type="module" src="app.js?v=mobile-controls-1"></script>
 </body>
 </html>

@@ -46,5 +46,8 @@ export async function titleEdition(coordinator, draftId, jobId, album) {
   const draft = await api.api(path);
   if (draft.tag_name !== jobId || !draft.draft) throw new Error('Expected the reserved edition draft');
   const name = album.catalog + ' ' + album.title;
-  if (draft.name !== name) await api.api(path, {method: 'PATCH', body: {name}});
+  if (draft.name !== name) {
+    const updated = await api.api(path, {method: 'PATCH', body: {name, tag_name: jobId, target_commitish: draft.target_commitish, draft: true}});
+    if (updated.tag_name !== jobId || !updated.draft || updated.name !== name) throw new Error('Edition title update lost its tag');
+  }
 }

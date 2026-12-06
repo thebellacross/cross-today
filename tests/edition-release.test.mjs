@@ -17,7 +17,7 @@ test('reserve the exact engine tag and draft before audio, then apply the finish
     if(path.includes('/releases/tags/'))return null;
     if(path.includes('/releases?'))return draft?[draft]:[];
     if(path.endsWith('/releases'))return draft={...options.body,id:314};
-    if(path.endsWith('/releases/314')){if(options.body)Object.assign(draft,options.body);return draft;}
+    if(path.endsWith('/releases/314')){if(options.body){assert.equal(options.body.tag_name,job.id);Object.assign(draft,options.body);}return draft;}
     throw Error('Unexpected request');
   });
   assert.equal(await prepareEdition(coordinator,job),314);

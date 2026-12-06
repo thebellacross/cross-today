@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#050506">
-  <meta name="description" content="Daily generative recordings by CROSS, made from the artist's own sound materials.">
+  <meta name="description" content="chance operations with CROSS’s own sound materials. a new edition each day.">
   <title>CROSS</title>
   <script>if(location.protocol==='file:')location.replace('https://thebellacross.github.io/cross-today/'+location.search+location.hash);</script>
   <link rel="preload" as="image" href="assets/record-outline.svg" fetchpriority="high">
@@ -22,7 +22,7 @@
       <div class="player" id="main-player">
         <button class="play" id="play" aria-label="Play" disabled><svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="icon-play" d="M6 3 21 12 6 21Z"/><path class="icon-pause" d="M6 3h4v18H6zM14 3h4v18h-4z"/></svg></button>
         <div class="transport">
-          <div class="playing-label"><strong id="track-title">Loading album…</strong><span id="time">0:00 / 0:00</span></div>
+          <div class="playing-label"><strong id="track-title">Loading edition…</strong><span id="time">0:00 / 0:00</span></div>
           <div class="seek-row">
             <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Track playback position">
             <button id="previous" aria-label="Previous track"><svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h3v16H3zM21 4 8 12 21 20Z"/></svg></button>
@@ -48,7 +48,7 @@
       </div>
       <p id="record-help" class="visually-hidden">Drag the record back and forth to scratch the music. Release to keep listening. Use the playback bar above to seek to another position. Use left and right arrow keys to move five seconds.</p>
     </section>
-    <section class="listening-strip" aria-label="Album tracks and listening details">
+    <section class="listening-strip" aria-label="Edition tracks and listening details">
       <div class="now-hearing" id="hearing"><b>now hearing</b><div id="heard" class="source-timeline" tabindex="0" aria-label="Sound sources. Scroll to browse."><p class="source-message">Press play to listen.</p></div></div>
       <div class="track-list"><div class="track-picker"><ol id="tracks" class="tracks" tabindex="0" aria-label="Tracks. Scroll to browse, then choose a track to play."></ol><span id="track-count" class="track-count" aria-hidden="true"></span></div></div>
       <div class="record-meta">
@@ -93,6 +93,6 @@
 <dialog id="share-dialog"><button class="close-dialog" aria-label="Close share">×</button><h2>Share this record</h2><label>Link<input id="share-url" readonly></label><button id="copy-link">Copy link</button><label>Embed<textarea id="embed-code" readonly></textarea></label><button id="copy-embed">Copy embed</button><p id="copy-status" role="status"></p></dialog>
 <audio id="audio" preload="metadata" crossorigin="anonymous"></audio>
 <script type="module" src="record-boot.js?v=mobile-controls-1"></script>
-<script type="module" src="app.js?v=mobile-controls-1"></script>
+<script type="module" src="app.js?v=edition-links-1"></script>
 </body>
 </html>

@@ -35,7 +35,7 @@ export function renderScore(root,album,input) {
     const download=element('button',{type:'button'},'Download score');
     download.onclick=()=>{
       const url=URL.createObjectURL(new Blob([JSON.stringify({album:album.id,track},null,2)],{type:'application/json'}));
-      element('a',{href:url,download:`${album.id}-track-${track.n}-score.json`}).click();
+      element('a',{href:url,download:`${album.catalog}-track-${track.n}-score.json`}).click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
     details.append(download);tracks.append(details);

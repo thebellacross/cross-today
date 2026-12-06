@@ -1,21 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {editionHash,listeningURL} from '../web/listening-url.js';
-const album={catalog:'BC014',number:14,id:'album-2026-11-30',tracks:Array(7).fill({})};
-const home='https://thebellacross.github.io/cross-today/';
-test('edition fragment follows the catalogue across future releases',()=>{
-  assert.equal(listeningURL(home,album).href,home+'#014');
-  assert.equal(editionHash({...album,catalog:'BC015',number:15}),'#015');
-  assert.equal(editionHash({...album,catalog:'BC1000',number:1000}),'#1000');
+import {editionHash, listeningURL, loadPublicEdition} from '../web/listening-url.js';
+
+const home = 'https://thebellacross.github.io/cross-today/';
+const previous = {catalog:'BC020', id:'album-2026-12-06', available:true};
+const current = {catalog:'BC021', id:'album-2026-12-07', available:true};
+const expired = {catalog:'BC019', id:'album-2026-12-05', available:false};
+const paths = new Map([
+  ['/public/current',current], ['/public/catalog',[current,previous,expired]],
+  ['/public/album/'+previous.id,previous], ['/public/album/'+current.id,current]
+]);
+async function read(path) {
+  assert.ok(paths.has(path), 'Unexpected request '+path);
+  return paths.get(path);
+}
+
+test('the edition number comes from the catalogue independently of date and track',()=>{
+  assert.equal(editionHash(current),'#021');
   assert.equal(editionHash({number:0}),'#000');
+  assert.equal(editionHash({catalog:'BC1000'}),'#1000');
 });
-test('old track selectors are removed so a return visit starts at the beginning',()=>{
-  for(const suffix of ['#3','#014','?track=6#015','?track=7#014'])assert.equal(listeningURL(home+suffix,album).href,home+'#014');
+
+test('existing date links, numbered permalinks and legacy track fragments resolve correctly',async()=>{
+  for (const [suffix,expected] of [
+    ['',current], ['#021',current], ['#020',previous], ['#3',current],
+    ['?track=6#020',previous], ['?album='+previous.id,previous],
+    ['?album='+previous.id+'#2',previous], ['?album='+current.id+'#020',previous]
+  ]) {
+    let identified;
+    const edition = await loadPublicEdition(home+suffix,read,item=>{identified=item;});
+    assert.equal(edition,expected,suffix);
+    assert.equal(listeningURL(home+suffix,identified).href,home+editionHash(expected));
+  }
 });
-test('shared and embedded links identify the album without carrying the last track',()=>{
-  const shared=listeningURL(home+'?track=6#014',album,{share:true});
-  assert.equal(shared.hash,'#014');assert.equal(shared.searchParams.get('album'),album.id);assert.equal(shared.searchParams.has('track'),false);
-  shared.searchParams.set('embed','1');const next=listeningURL(shared.href,album);
-  assert.equal(next.searchParams.get('embed'),'1');assert.equal(next.searchParams.get('album'),album.id);assert.equal(next.searchParams.has('track'),false);
-  assert.equal(listeningURL(home,album,{share:true,local:true}).searchParams.has('album'),false);
+
+test('the same link still opens its edition after the current edition advances',async()=>{
+  const next = {catalog:'BC022',id:'album-2026-12-08',available:true};
+  const afterMidnight = async path => {
+    if(path==='/public/current') return next;
+    if(path==='/public/catalog') return [next,current,previous];
+    if(path==='/public/album/'+next.id) return next;
+    return read(path);
+  };
+  assert.equal(await loadPublicEdition(home,afterMidnight),next);
+  assert.equal(await loadPublicEdition(home+'#022',afterMidnight),next);
+  assert.equal(await loadPublicEdition(home+'#021',afterMidnight),current);
+});
+
+test('expired and unknown editions never open a different recording',async()=>{
+  for(const suffix of ['#019','#022','?album='+expired.id]) {
+    await assert.rejects(loadPublicEdition(home+suffix,read),/unavailable/);
+  }
+  const race = async path => path.startsWith('/public/album/') ? current : read(path);
+  await assert.rejects(loadPublicEdition(home+'#020',race),/unavailable/);
+});
+
+test('ordinary links and shares use only the edition hash, embeds retain embed mode',()=>{
+  const old = home+'index.html?album='+previous.id+'&track=6&embed=1#2';
+  assert.equal(listeningURL(old,previous).href,home+'?embed=1#020');
+  assert.equal(listeningURL(old,previous,{share:true}).href,home+'#020');
 });

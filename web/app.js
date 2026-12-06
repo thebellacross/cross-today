@@ -1,10 +1,10 @@
-import {$,time,get,loadAlbum,artist,element,local} from './client.js';
+import {$,time,get,loadListeningEdition,artist,element} from './client.js?v=edition-links-1';
 import {loadRecord} from './record.js?v=mobile-controls-1';
 import {recordView,reduced} from './record-boot.js?v=mobile-controls-1';
 import {TrackPicker} from './track-picker.js';
 import {SourceTimeline} from './source-timeline.js';
-import {listeningURL} from './listening-url.js?v=first-track-2';
-import {renderScore} from './score-view.js?v=listener-3';
+import {listeningURL,watchEditionNavigation} from './listening-url.js?v=edition-links-1';
+import {renderScore} from './score-view.js?v=edition-links-1';
 import {ScratchAudio,SCRATCH_SECONDS_PER_TURN} from './scratch-audio.js?v=physical-2';
 const audio=$('audio'),record=$('record');
 const scratch=new ScratchAudio(audio);
@@ -21,7 +21,7 @@ function choose(i,position=0,resume=isPlaying()){
   finishDrag(false);
   if(!album)return;index=(i+album.tracks.length)%album.tracks.length;const t=album.tracks[index];seekPending=Math.min(position,t.duration-.001);
   audio.src=t.src;audio.load();$('track-title').textContent=t.title;$('sticky-title').textContent=t.title;
-  history.replaceState(null,'',listeningURL(location.href,album));trackPicker.select(index,engaged);
+  trackPicker.select(index,engaged);
   if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:album.artist,album:album.catalog+' '+album.title,artwork:[{src:album.cover_small,sizes:'350x350',type:'image/jpeg'}]});}
   if(resume)play();update();
 }
@@ -46,7 +46,7 @@ audio.addEventListener('play',()=>{engaged=true;record.classList.add('engaged');
 for(const event of ['pause','timeupdate','seeked'])audio.addEventListener(event,update);
 audio.addEventListener('seeked',()=>{if(engaged&&!audio.paused&&!drag)warmScratch();});
 audio.addEventListener('ended',()=>{if(index+1<album.tracks.length)choose(index+1,0,true);else update();});
-audio.addEventListener('error',()=>announce('This audio could not be loaded. The edition may have expired; refresh to hear the current album.'));
+audio.addEventListener('error',()=>announce('This audio could not be loaded. Open Music to hear the current edition.'));
 $('play').onclick=toggle;$('sticky-play').onclick=toggle;$('previous').onclick=()=>choose(index-1);$('next').onclick=()=>choose(index+1);
 $('seek').addEventListener('input',e=>{if(album){const resume=isPlaying();finishDrag(false);seekPending=null;audio.currentTime=Number(e.target.value)/1000*album.tracks[index].duration;if(resume&&audio.paused)play();update();}});
 function point(e){return recordView.point(e);}
@@ -102,7 +102,7 @@ record.addEventListener('keydown',e=>{if(!album||e.target!==record)return;if(e.k
 $('enlarge').onclick=e=>{e.stopPropagation();$('zoom-slot').append(record);$('zoom').showModal();$('enlarge').hidden=true;};
 function unzoom(){if($('zoom').open)$('zoom').close();$('record-wrap').append(record);$('enlarge').hidden=false;}
 $('close-zoom').onclick=unzoom;$('zoom').addEventListener('close',unzoom);$('zoom').addEventListener('click',e=>{if(e.target===$('zoom'))unzoom();});
-$('share').onclick=()=>{if(!album)return;const u=listeningURL(location.href,album,{share:true,local});$('share-url').value=u.href;u.searchParams.set('embed','1');$('embed-code').value=`<iframe src="${u.href}" title="CROSS record" width="100%" height="700" allow="autoplay" loading="lazy"></iframe>`;$('share-dialog').showModal();};
+$('share').onclick=()=>{if(!album)return;const u=listeningURL(location.href,album,{share:true});$('share-url').value=u.href;u.searchParams.set('embed','1');$('embed-code').value=`<iframe src="${u.href}" title="CROSS record" width="100%" height="700" allow="autoplay" loading="lazy"></iframe>`;$('share-dialog').showModal();};
 document.querySelector('.close-dialog').onclick=()=>$('share-dialog').close();
 for(const [button,input]of [['copy-link','share-url'],['copy-embed','embed-code']])$(button).onclick=async()=>{try{await navigator.clipboard.writeText($(input).value);$('copy-status').textContent='Copied';}catch{$(input).select();$('copy-status').textContent='Select and copy the text above.';}};
 new IntersectionObserver(([entry])=>{playerVisible=entry.isIntersecting;update();},{threshold:0}).observe($('main-player'));
@@ -112,7 +112,7 @@ async function initArtist(){
   if(a.bio){$('bio').hidden=false;$('bio').textContent=a.bio;}
 }
 async function init(){
-  album=await loadAlbum();document.title=`${album.catalog} ${album.title} | ${album.artist||'CROSS'}`;$('album-title').textContent=album.catalog+' '+album.title;
+  album=await loadListeningEdition();document.title=`${album.catalog} ${album.title} | ${album.artist||'CROSS'}`;$('album-title').textContent=album.catalog+' '+album.title;
   loadRecord($('grooves'),album,$('sticky-cover')).catch(()=>announce('The record image could not be loaded. Audio playback is still available; refresh to try the image again.'));
   $('seed').textContent=`seed ${album.seed}`;$('credits').textContent=album.credits;$('release-date').textContent=`released ${album.day}`;
   $('rules').textContent=album.final?'This is the final edition of the series. It remains available to listen to.':`A new edition arrives each day at midnight (Shanghai time).${album.rules.random_end?' Chance may also decide when the series ends.':''}`;
@@ -129,11 +129,18 @@ async function loadScore(){
     $('score-status').textContent=`${score.tracks.length} tracks. Open one to explore its sounds.`;
     if(!engaged)sourceTimeline.message('Press play to listen.');update();
   }catch(e){
-    sourceTimeline.message('Live source details are unavailable. You can still listen to the album.');
+    sourceTimeline.message('Live source details are unavailable. You can still listen to this edition.');
     $('score-status').textContent='Score could not be loaded.';$('score-error').textContent=e.message;$('score-retry').hidden=false;
   }
 }
 $('score-retry').onclick=loadScore;
+watchEditionNavigation();
+document.querySelector('.byline a').addEventListener('click',event=>{
+  if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  $('artist').querySelector('a').focus({preventScroll:true});
+  $('artist').scrollIntoView();
+});
 initArtist().catch(()=>{const link=element('a',{href:'https://bellacrossmusic.bandcamp.com/'},'Browse the discography on Bandcamp');$('discography').append(link);});
 init().catch(e=>{announce(e.message);$('track-title').textContent='No playable edition';});
 

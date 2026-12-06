@@ -15,7 +15,7 @@ export function retryable(job, now, settings) {
   if (!job) return true;
   if (['published','ready','retired'].includes(job.status)) return false;
   if (job.lease_until && job.lease_until>now) return false;
-  return (job.attempts||0)<settings.max_attempts && (!job.retry_after || job.retry_after<=now);
+  return (job.attempts||0)<(job.album ? settings.max_attempts : (job.render_limit ?? settings.max_attempts)) && (!job.retry_after || job.retry_after<=now);
 }
 export function safeAsset(name) { return /^(\d{2}\.(mp3|wav)|cover\.png|cover-small\.jpg|banner\.jpg|score\.(json|txt)|provenance\.json|credits\.txt|album-(wav|mp3)(-\d{2})?\.zip)$/.test(name); }
 export function safeHash(value) { return typeof value==='string' && /^[0-9a-f]{64}$/.test(value); }

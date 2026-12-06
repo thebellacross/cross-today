@@ -5,6 +5,7 @@ import release from '../../engine-release.json';
 import {publicScore,publicProvenance,editionTitles} from '../../web/public-data.js';
 import {purposefulTitles,titleHistory} from './listener-titles.js';
 import {GitHubBucket, reserveWrite} from './storage.js';
+import {prepareEdition, titleEdition} from './edition-release.js';
 import {localClock,validDay,plan,retryable,safeHash,safeAsset,mime,eligibleForCleanup} from './logic.js';
 
 const encoder=new TextEncoder();
@@ -148,6 +149,14 @@ export class Coordinator {
   async list(prefix){return [...(await this.store.list({prefix})).values()];}
   async dispatch(mode,jobId) {
     const job=await this.store.get('job:'+jobId);const ref=mode==='studio'?(await this.store.get('studio-task:'+jobId))?.config?.engine_ref||'main':mode==='render'?(job?.config?.engine_ref||'main'):'main';
+    if(mode==='render' && job && ref===release.engine_ref && !job.release_draft) {
+      const draftId=await prepareEdition(this,job);
+      await this.atomic(async()=>{
+        const current=await this.store.get('job:'+jobId);
+        if(current.config.engine_ref!==ref)throw new PublicError('Edition version changed.',409);
+        current.release_draft=draftId;current.render_limit=1;await this.store.put('job:'+jobId,current);
+      });
+    }
     const workflow=mode==='studio'?'listening.yml':'daily.yml';
     const payload=mode==='studio'?{ref:'main',inputs:{job:jobId,engine_ref:ref}}:{ref,inputs:{mode,job:jobId}};
     const r=await fetch(`https://api.github.com/repos/${this.env.GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches`,{method:'POST',headers:{Authorization:`Bearer ${this.env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','User-Agent':'cross-today','Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -301,7 +310,27 @@ export class Coordinator {
     }
     if(p==='/api/generate'&&method==='POST'){const b=await body();const cfg=await this.config();const today=localClock(new Date(),cfg.timezone).day;const day=b.day||today;const job=await this.ensure(day,true,true);if(day===today)await this.store.put('activated',true);return json(job);}
     if((match=p.match(/^\/api\/jobs\/(album-\d{4}-\d{2}-\d{2})\/upgrade$/))&&method==='POST') {
-      const jobId=match[1];await this.atomic(async()=>{const j=await this.store.get('job:'+jobId);if(j?.status!=='failed'||j.album)throw new PublicError('Only a failed, unprepared job can adopt a repaired engine.',409);await this.store.put(`job-history:${jobId}:${id()}`,j);j.config.engine_ref=(await this.config()).engine_ref;j.attempts=0;j.run=null;j.lease_until=0;j.retry_after=0;await this.store.put('job:'+jobId,j);});return json(await this.ensure(jobId.slice(6),true,true));
+      const jobId=match[1], request=await body();
+      const job=await this.store.get('job:'+jobId), cfg=await this.config();
+      if(job?.status!=='failed'||job.album)throw new PublicError('Expected an unpublished, failed edition.',409);
+      if(request.local_run && !/^local-[a-f0-9-]{36}$/.test(request.local_run))throw new PublicError('Invalid recovery run.',400);
+      const draftId=cfg.engine_ref===release.engine_ref ? await prepareEdition(this,{...job,config:cfg}) : null;
+      const repaired=await this.atomic(async()=>{
+        const j=await this.store.get('job:'+jobId);
+        if(j?.status!=='failed'||j.album||(await this.config()).engine_ref!==cfg.engine_ref)throw new PublicError('Edition changed.',409);
+        await this.store.put(`job-history:${jobId}:${id()}`,j);
+        j.config.engine_ref=cfg.engine_ref;
+        if(cfg.generation.relationship_lab)j.config.generation.relationship_lab=cfg.generation.relationship_lab;
+        else delete j.config.generation.relationship_lab;
+        j.release_draft=draftId;j.attempts=0;j.run=null;j.lease_until=0;j.retry_after=0;
+        if(draftId)j.render_limit=1;
+        if(request.local_run){
+          j.status='rendering';j.run=request.local_run;j.attempts=1;j.render_limit=1;j.publish=true;
+          j.lease_until=Date.now()+j.config.schedule.lease_minutes*60000;
+        }
+        await this.store.put('job:'+jobId,j);return j;
+      });
+      return json(request.local_run?repaired:await this.ensure(jobId.slice(6),true,true));
     }
     if((match=p.match(/^\/api\/jobs\/(album-\d{4}-\d{2}-\d{2})\/resnapshot$/))&&method==='POST') {
       const jobId=match[1];await this.atomic(async()=>{const j=await this.store.get('job:'+jobId);if(j?.status!=='failed')throw new PublicError('Only a failed job can be restarted with new materials.',409);const sources=(await this.list('source:')).filter(s=>s.enabled&&s.status!=='invalid').sort((a,b)=>a.hash.localeCompare(b.hash));if(!sources.length)throw new PublicError('No valid selected materials.');await this.store.put(`job-history:${jobId}:${id()}`,j);j.sources=sources.map(({hash,name,tags,extension,bytes})=>({hash,name,tags,extension,bytes}));j.config=await this.config();j.preference=await preferenceSnapshot(this);j.seed=String(BigInt('0x'+crypto.randomUUID().replaceAll('-','').slice(0,15)));j.attempts=0;j.run=null;j.lease_until=0;j.retry_after=0;j.album=null;await this.store.put('job:'+jobId,j);});return json(await this.ensure(jobId.slice(6),true,true));
@@ -380,11 +409,19 @@ export class Coordinator {
     if((match=p.match(/^\/internal\/jobs\/(album-\d{4}-\d{2}-\d{2})\/(claim|ready|publish|failed)$/))&&method==='POST') {
       const [,jobId,action]=match,b=await body();
       if(action==='failed'){await this.fail(jobId,'Generation failed. Retry uses the saved materials and seed. See the Actions run status.',b.run);return json({ok:true});}
+      if(action==='ready'){
+        const j=await this.store.get('job:'+jobId);
+        if(j?.release_draft){
+          if(b.run!==j.run||b.album?.id!==j.id||String(b.album.seed)!==j.seed||typeof b.album.title!=='string'||!b.album.tracks?.length)return json({error:'Invalid ready transition'},409);
+          await titleEdition(this,j.release_draft,j.id,b.album);
+        }
+      }
       return this.atomic(async()=>{
         const j=await this.store.get('job:'+jobId);if(!j)return json({error:'Unknown job'},404);
         if(action==='claim') {
           if(['published','retired'].includes(j.status))return json({done:true});
           if(j.status==='rendering'&&j.lease_until>Date.now()&&j.run!==b.run)return json({error:'Already running'},409);
+          if(j.status!=='ready'&&j.render_limit&&j.attempts>=j.render_limit)throw new PublicError('A new render requires explicit approval.',409);
           if(j.status!=='ready'){j.status='rendering';j.attempts++;j.lease_until=Date.now()+j.config.schedule.lease_minutes*60000;}
           j.run=b.run;await this.store.put('job:'+jobId,j);return json(j);
         }

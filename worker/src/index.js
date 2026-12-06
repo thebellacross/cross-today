@@ -1,6 +1,7 @@
 import {handleStudio,preferenceSnapshot,dispatchStudio,queuePreparation} from './studio.js';
 import {SignJWT, jwtVerify} from 'jose';
 import defaults from '../../config.json';
+import release from '../../engine-release.json';
 import {publicScore,publicProvenance,editionTitles} from '../../web/public-data.js';
 import {purposefulTitles,titleHistory} from './listener-titles.js';
 import {GitHubBucket, reserveWrite} from './storage.js';
@@ -98,6 +99,52 @@ export class Coordinator {
   constructor(ctx,env){this.ctx=ctx;this.env=env;this.store=ctx.storage;this.sources=env.STORAGE_BACKEND==='r2'?env.SOURCES:new GitHubBucket(this,'sources');this.permanent=env.STORAGE_BACKEND==='r2'?env.PERMANENT:new GitHubBucket(this,'permanent');}
   async atomic(fn){let error;const result=await this.ctx.blockConcurrencyWhile(async()=>{try{return await fn();}catch(e){if(!e.publicMessage)throw e;error=e;}});if(error)throw error;return result;}
   async config(){return structuredClone(await this.store.get('config')||defaults);}
+  async switchRelease(request) {
+    const target = request.engine_ref || release.engine_ref;
+    const rollback = target === release.previous_ref;
+    if ((!rollback && target !== release.engine_ref) || (rollback && request.from_ref !== release.engine_ref)) {
+      return json({error: 'Unknown release or missing rollback source.'}, 409);
+    }
+    let planner;
+    if (!rollback) {
+      const bucket = new GitHubBucket(this, 'permanent');
+      const repository = await bucket.verifyPrivate();
+      const object = await bucket.api('/repos/' + repository + '/git/blobs/' + release.manifest);
+      if (object.sha !== release.manifest || object.encoding !== 'base64') throw new PublicError('Release manifest unavailable.', 503);
+      const manifest = JSON.parse(atob(object.content));
+      planner = manifest.generation?.relationship_lab;
+      if (manifest.schema !== 1 || manifest.engine_ref !== target || !safeHash(manifest.engine_sha256) ||
+          typeof planner !== 'string' || !/^[a-z0-9-]{1,64}$/.test(planner)) {
+        throw new PublicError('Invalid release settings.', 409);
+      }
+    }
+    return this.atomic(async () => {
+      const cfg = await this.config();
+      const before = cfg.engine_ref;
+      if (request.from_ref && before !== request.from_ref) return json({error: 'Active release changed.'}, 409);
+      const recoveryKey = 'engine-fallback:' + release.engine_ref;
+      const writes = {};
+      if (rollback) {
+        const previous = await this.store.get(recoveryKey);
+        if (!previous || previous.ref !== target) return json({error: 'No saved fallback for this release.'}, 409);
+        planner = previous.planner;
+      } else if (before !== target) {
+        if (before !== release.previous_ref) return json({error: 'Unexpected preceding release.'}, 409);
+        writes[recoveryKey] = {ref: before, planner: cfg.generation.relationship_lab ?? null};
+      }
+      const changed = before !== target || (cfg.generation.relationship_lab ?? null) !== planner;
+      if (changed) {
+        cfg.engine_ref = target;
+        if (planner === null) delete cfg.generation.relationship_lab;
+        else cfg.generation.relationship_lab = planner;
+        writes.config = cfg;
+        writes['config-revision'] = (await this.store.get('config-revision') || 0) + 1;
+        writes['config-upgrade:' + id()] = {before, after: target, time: Date.now()};
+        await this.store.put(writes);
+      }
+      return json({ok: true, changed, engine_ref: target, listening_transport: 'private-transport-2'});
+    });
+  }
   async list(prefix){return [...(await this.store.list({prefix})).values()];}
   async dispatch(mode,jobId) {
     const job=await this.store.get('job:'+jobId);const ref=mode==='studio'?(await this.store.get('studio-task:'+jobId))?.config?.engine_ref||'main':mode==='render'?(job?.config?.engine_ref||'main'):'main';
@@ -169,7 +216,9 @@ export class Coordinator {
     }
     if(p==='/api/logout'&&method==='POST')return json({ok:true},200,{'Set-Cookie':'bc_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'});
     if(p==='/internal/config/upgrade'&&method==='POST') {
-      const expected=(await body()).engine_ref;if(expected&&expected!==defaults.engine_ref)return json({error:'Coordinator has not adopted the requested engine version yet.',engine_ref:defaults.engine_ref},409);
+      const update=await body();
+      if(defaults.engine_ref===release.engine_ref)return this.switchRelease(update);
+      const expected=update.engine_ref;if(expected&&expected!==defaults.engine_ref)return json({error:'Coordinator has not adopted the requested engine version yet.',engine_ref:defaults.engine_ref},409);
       return this.atomic(async()=>{const cfg=await this.config();const before=cfg.engine_ref;let changed=false;
         for(const key of ['engine_ref','artist','credits','github_owner','repository','worker_url','site_url','reference','storage'])if(JSON.stringify(cfg[key])!==JSON.stringify(defaults[key])){cfg[key]=structuredClone(defaults[key]);changed=true;}
         if(defaults.generation.renderer==='composition'&&cfg.generation.renderer!=='composition'){

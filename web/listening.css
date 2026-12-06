@@ -52,8 +52,8 @@ body.listening-page {
 .needle-left { fill:#ffb3a4; }.needle-right { fill:#b52d22; }.needle-top { fill:#ff6753; }
 .listening-page #needle i { position:absolute; left:50%; top:100%; width:21px; height:6px; margin:-3px 0 0 -10.5px; border-radius:50%; background:#ff7a5c; clip-path:none; filter:blur(5px); }
 .listening-page #enlarge { position:static; flex:none; width:30px; height:30px; color:#a09ba5; background:transparent; border:1px solid #ffffff20; border-radius:2px; font-size:22px; }
-.listening-strip { width:calc(100% - 48px); margin:-12px auto 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,560px) minmax(0,1fr); align-items:center; gap:24px; text-align:left; }
-.listening-page .now-hearing { display:flex; align-items:center; align-self:center; gap:10px; flex:1; min-width:0; font-size:11px; margin:0; line-height:1.5; min-height:0; }
+.listening-strip { width:calc(100% - 48px); margin:-12px auto 0; display:grid; grid-template-areas:"hearing tracks actions"; grid-template-columns:minmax(0,1fr) minmax(0,min(560px,42%)) minmax(0,1fr); align-items:center; gap:clamp(12px,1.6vw,24px); text-align:left; }
+.listening-page .now-hearing { grid-area:hearing; display:flex; align-items:center; align-self:center; gap:10px; flex:1; min-width:0; font-size:11px; margin:0; line-height:1.5; min-height:0; }
 .listening-page .now-hearing b { font-weight:400; color:#c3bdc2; margin:0; flex:none; white-space:nowrap; }
 #heard { position:relative; flex:1; color:#aaa3ae; font-size:11px; line-height:1.5; height:96px; min-width:0; overflow-y:auto; overflow-wrap:anywhere; scrollbar-width:thin; scrollbar-color:#4b414e transparent; mask-image:linear-gradient(transparent,rgba(0,0,0,.45) 16%,#000 36%,#000 64%,rgba(0,0,0,.45) 84%,transparent); -webkit-mask-image:linear-gradient(transparent,rgba(0,0,0,.45) 16%,#000 36%,#000 64%,rgba(0,0,0,.45) 84%,transparent); }
 #heard ul { list-style:none; padding:32px 0; margin:0; }
@@ -61,23 +61,24 @@ body.listening-page {
 #heard li.current { opacity:1; }
 #heard .source-message { margin:0; min-height:100%; display:flex; align-items:center; }
 #heard:focus-visible { outline:1px solid var(--link); outline-offset:4px; }
-.record-meta { display:flex; align-items:center; justify-content:flex-end; gap:16px; min-width:0; }
-.listening-page .share { justify-content:flex-end; margin:0; font-size:11px; white-space:nowrap; }
+/* Keep Share / Embed on the listening line; only the seed text may wrap. */
+.record-meta { grid-area:actions; display:flex; align-items:center; justify-content:flex-end; gap:16px; min-width:0; }
+.listening-page .share { flex:none; justify-content:flex-end; margin:0; font-size:11px; white-space:nowrap; }
 .listening-page .share button { color:var(--link); padding:4px 0; }
-.listening-page .seed { color:#938b98; opacity:1; font-size:10px; margin:0; letter-spacing:.02em; white-space:nowrap; }
-.track-list { width:100%; min-width:0; margin:0; }
+.listening-page .seed { flex:0 1 auto; color:#938b98; opacity:1; font-size:10px; margin:0; letter-spacing:.02em; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.track-list { grid-area:tracks; width:100%; min-width:0; margin:0; }
 .track-picker { position:relative; }
 .listening-page .tracks { position:relative; height:96px; padding:32px 48px 32px 4px; overflow-y:auto; overscroll-behavior-y:auto; scrollbar-width:thin; scrollbar-color:#4b414e transparent; mask-image:linear-gradient(transparent,rgba(0,0,0,.45) 16%,#000 36%,#000 64%,rgba(0,0,0,.45) 84%,transparent); -webkit-mask-image:linear-gradient(transparent,rgba(0,0,0,.45) 16%,#000 36%,#000 64%,rgba(0,0,0,.45) 84%,transparent); }
-.listening-page .tracks li { height:32px; padding:6px 7px; gap:9px; line-height:20px; align-items:center; opacity:.72; }
+.listening-page .tracks li { min-height:32px; height:auto; padding:6px 7px; gap:9px; line-height:20px; align-items:center; opacity:.72; }
 .listening-page .tracks li.current { opacity:1; }
-.listening-page .tracks li>div { min-width:0; flex:1; display:flex; align-items:baseline; }
+.listening-page .tracks li>div { min-width:0; flex:1; display:flex; column-gap:8px; align-items:center; }
 .listening-page .tracks:focus-visible { outline:1px solid #ff5448; outline-offset:4px; }
 .track-count { position:absolute; top:50%; right:11px; transform:translateY(-50%); color:#aaa2af; font-size:10px; pointer-events:none; }
 .listening-page .track-play { background:#121214; border:1px solid #555158; border-radius:2px; color:#d9d3d7; width:21px; height:20px; font-size:10px; }
-.listening-page .track-name { color:var(--ink); font-size:12px; line-height:18px; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.listening-page .track-name { color:var(--ink); font-size:12px; line-height:18px; min-width:0; white-space:normal; overflow-wrap:anywhere; }
 .listening-page .tracks li.current .track-name { color:var(--link); }
 .listening-page .track-number { color:#979199; font-size:12px; width:20px; }
-.listening-page .track-duration { color:#b1abb1; font-size:12px; margin-left:8px; }
+.listening-page .track-duration { flex:none; color:#b1abb1; font-size:12px; margin-left:0; }
 .listening-page .artist { width:100%; max-width:none; margin:8px auto 0; padding:0 28px; background:none; }
 .artist-profile { text-align:center; max-width:480px; margin:0 auto; font-size:12px; }
 .avatar-link { display:block; width:96px; margin:auto; }
@@ -117,10 +118,12 @@ body.listening-page {
 
 @media(max-width:1199px) {
   .listening-page .art { margin-top:20px; }
-  .listening-strip { grid-template-columns:minmax(0,1fr); gap:2px; }
-  .track-list { grid-row:1; width:min(560px,100%); margin:0 auto; }
-  .listening-page .now-hearing { grid-row:2; margin-top:4px; }
-  .record-meta { grid-row:3; }
+}
+
+/* Keep the three regions together until the listening strip needs a phone layout. */
+@media(max-width:799px) {
+  .listening-strip { width:min(560px,calc(100% - 48px)); grid-template-areas:"tracks" "hearing" "actions"; grid-template-columns:minmax(0,1fr); gap:8px; }
+  .record-meta { justify-content:flex-start; }
 }
 
 @media(max-width:700px) {
@@ -141,7 +144,7 @@ body.listening-page {
   .listening-page #record { --disc-tilt:.26; height:140px; }
   .listening-page #needle { width:15px; height:32px; }
   .listening-page #enlarge { width:28px; height:28px; }
-  .listening-strip { width:calc(100% - 40px); }
+  .listening-strip { width:min(560px,calc(100% - 40px)); }
   .listening-page .now-hearing { gap:8px; }
   .record-meta { width:100%; gap:16px; }
   .listening-page .art .now-hearing,.listening-page .art .share,.listening-page .art .seed { margin-left:0; margin-right:0; }

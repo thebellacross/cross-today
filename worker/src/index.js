@@ -5,7 +5,7 @@ import release from '../../engine-release.json';
 import {publicScore,publicProvenance,editionTitles} from '../../web/public-data.js';
 import {purposefulTitles,titleHistory} from './listener-titles.js';
 import {GitHubBucket, reserveWrite} from './storage.js';
-import {prepareEdition, titleEdition} from './edition-release.js';
+import {matchesDailyOutput, prepareEdition, titleEdition} from './edition-release.js';
 import {localClock,validDay,plan,retryable,safeHash,safeAsset,mime,eligibleForCleanup} from './logic.js';
 
 const encoder=new TextEncoder();
@@ -106,7 +106,7 @@ export class Coordinator {
     if ((!rollback && target !== release.engine_ref) || (rollback && request.from_ref !== release.engine_ref)) {
       return json({error: 'Unknown release or missing rollback source.'}, 409);
     }
-    let planner;
+    let planner, engineHash;
     if (!rollback) {
       const bucket = new GitHubBucket(this, 'permanent');
       const repository = await bucket.verifyPrivate();
@@ -114,6 +114,7 @@ export class Coordinator {
       if (object.sha !== release.manifest || object.encoding !== 'base64') throw new PublicError('Release manifest unavailable.', 503);
       const manifest = JSON.parse(atob(object.content));
       planner = manifest.generation?.relationship_lab;
+      engineHash = manifest.engine_sha256;
       if (manifest.schema !== 1 || manifest.engine_ref !== target || !safeHash(manifest.engine_sha256) ||
           typeof planner !== 'string' || !/^[a-z0-9-]{1,64}$/.test(planner)) {
         throw new PublicError('Invalid release settings.', 409);
@@ -129,13 +130,20 @@ export class Coordinator {
         const previous = await this.store.get(recoveryKey);
         if (!previous || previous.ref !== target) return json({error: 'No saved fallback for this release.'}, 409);
         planner = previous.planner;
+        engineHash = previous.engine_sha256;
       } else if (before !== target) {
         if (before !== release.previous_ref) return json({error: 'Unexpected preceding release.'}, 409);
-        writes[recoveryKey] = {ref: before, planner: cfg.generation.relationship_lab ?? null};
+        writes[recoveryKey] = {ref: before, planner: cfg.generation.relationship_lab ?? null, engine_sha256: cfg.engine_sha256 ?? null};
       }
-      const changed = before !== target || (cfg.generation.relationship_lab ?? null) !== planner;
+      const countSettings = ['tracks', 'track_count_weights'];
+      const changed = before !== target || (cfg.generation.relationship_lab ?? null) !== planner ||
+        (cfg.engine_sha256 ?? null) !== (engineHash ?? null) || countSettings.some(
+          key => JSON.stringify(cfg.generation[key]) !== JSON.stringify(defaults.generation[key]));
       if (changed) {
         cfg.engine_ref = target;
+        if (engineHash) cfg.engine_sha256 = engineHash;
+        else delete cfg.engine_sha256;
+        for (const key of countSettings) cfg.generation[key] = structuredClone(defaults.generation[key]);
         if (planner === null) delete cfg.generation.relationship_lab;
         else cfg.generation.relationship_lab = planner;
         writes.config = cfg;
@@ -149,7 +157,7 @@ export class Coordinator {
   async list(prefix){return [...(await this.store.list({prefix})).values()];}
   async dispatch(mode,jobId) {
     const job=await this.store.get('job:'+jobId);const ref=mode==='studio'?(await this.store.get('studio-task:'+jobId))?.config?.engine_ref||'main':mode==='render'?(job?.config?.engine_ref||'main'):'main';
-    if(mode==='render' && job && ref===release.engine_ref && !job.release_draft) {
+    if(mode==='render' && job && [release.engine_ref,release.previous_ref].includes(ref) && !job.release_draft) {
       const draftId=await prepareEdition(this,job);
       await this.atomic(async()=>{
         const current=await this.store.get('job:'+jobId);
@@ -164,8 +172,9 @@ export class Coordinator {
   }
   async ensure(day,publish=false,manual=false) {
     if(!validDay(day))throw new PublicError('Invalid generation date.');
-    const config=await this.config();const jobId='album-'+day;let shouldDispatch=false;
+    const jobId='album-'+day;let shouldDispatch=false;
     const job=await this.atomic(async()=>{
+      const config=await this.config();
       let j=await this.store.get('job:'+jobId);const now=Date.now();
       // Publishing repairs must reuse the already verified render and provenance.
       if(j?.status==='failed'&&j.album&&(manual||retryable(j,now,config.schedule)))j.status='ready';
@@ -314,12 +323,16 @@ export class Coordinator {
       const job=await this.store.get('job:'+jobId), cfg=await this.config();
       if(job?.status!=='failed'||job.album)throw new PublicError('Expected an unpublished, failed edition.',409);
       if(request.local_run && !/^local-[a-f0-9-]{36}$/.test(request.local_run))throw new PublicError('Invalid recovery run.',400);
-      const draftId=cfg.engine_ref===release.engine_ref ? await prepareEdition(this,{...job,config:cfg}) : null;
+      const draftId=[release.engine_ref,release.previous_ref].includes(cfg.engine_ref) ? await prepareEdition(this,{...job,config:cfg}) : null;
       const repaired=await this.atomic(async()=>{
         const j=await this.store.get('job:'+jobId);
         if(j?.status!=='failed'||j.album||(await this.config()).engine_ref!==cfg.engine_ref)throw new PublicError('Edition changed.',409);
         await this.store.put(`job-history:${jobId}:${id()}`,j);
         j.config.engine_ref=cfg.engine_ref;
+        if(cfg.engine_sha256)j.config.engine_sha256=cfg.engine_sha256;
+        else delete j.config.engine_sha256;
+        j.config.generation.tracks=structuredClone(cfg.generation.tracks);
+        j.config.generation.track_count_weights=structuredClone(cfg.generation.track_count_weights);
         if(cfg.generation.relationship_lab)j.config.generation.relationship_lab=cfg.generation.relationship_lab;
         else delete j.config.generation.relationship_lab;
         j.release_draft=draftId;j.attempts=0;j.run=null;j.lease_until=0;j.retry_after=0;
@@ -412,7 +425,7 @@ export class Coordinator {
       if(action==='ready'){
         const j=await this.store.get('job:'+jobId);
         if(j?.release_draft){
-          if(b.run!==j.run||b.album?.id!==j.id||String(b.album.seed)!==j.seed||typeof b.album.title!=='string'||!b.album.tracks?.length)return json({error:'Invalid ready transition'},409);
+          if(b.run!==j.run||!matchesDailyOutput(j,b.album)||typeof b.album.title!=='string')return json({error:'Invalid ready transition'},409);
           await titleEdition(this,j.release_draft,j.id,b.album);
         }
       }
@@ -427,7 +440,7 @@ export class Coordinator {
         }
         if(b.run!==j.run)return json({error:'Run lease mismatch'},409);
         if(action==='ready') {
-          if(b.album?.id!==j.id||String(b.album.seed)!==j.seed||!b.album.assets||!b.album.tracks?.length)return json({error:'Invalid album'},400);
+          if(!matchesDailyOutput(j,b.album))return json({error:'Edition does not match its saved job'},409);
           j.album=b.album;j.status='ready';j.lease_until=0;delete j.error;await this.store.put('job:'+jobId,j);return json({ok:true,publish:j.publish});
         }
         if(action==='publish') {

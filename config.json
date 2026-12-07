@@ -26,15 +26,7 @@
     "sample_rate": 32000,
     "stereo_width": 0.6,
     "track_count_weights": [
-      26,
-      28,
-      24,
-      9,
-      5,
-      3,
-      2,
-      2,
-      2
+      1
     ],
     "track_seconds": [
       60,
@@ -42,7 +34,7 @@
     ],
     "tracks": [
       5,
-      13
+      5
     ],
     "renderer": "composition",
     "candidate_count": 3,

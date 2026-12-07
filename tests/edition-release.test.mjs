@@ -1,11 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareEdition, titleEdition} from '../worker/src/edition-release.js';
+import {matchesDailyOutput, prepareEdition, titleEdition} from '../worker/src/edition-release.js';
 import {GitHubBucket} from '../worker/src/storage.js';
 import {retryable} from '../worker/src/logic.js';
 
 const job = {id:'album-2026-01-03', number:21, config:{engine_ref:'engine-v26',series:{catalog_prefix:'BC'}}};
 const coordinator = {env:{GITHUB_REPOSITORY:'test/listen'}};
+test('an edition must match the fixed count and engine saved with its job', () => {
+  const engine = 'a'.repeat(64);
+  const frozen = {...job, seed:'42', config:{...job.config, generation:{tracks:[5,5]}, engine_sha256:engine}};
+  const edition = {id:job.id, seed:'42', assets:{}, engine_hash:engine, tracks:[1,2,3,4,5].map(n => ({n}))};
+  assert.ok(matchesDailyOutput(frozen, edition));
+  assert.equal(matchesDailyOutput(frozen, {...edition, tracks:edition.tracks.slice(1)}), false);
+  assert.equal(matchesDailyOutput(frozen, {...edition, tracks:[...edition.tracks.slice(0,4), {n:4}]}), false);
+  assert.equal(matchesDailyOutput(frozen, {...edition, engine_hash:'b'.repeat(64)}), false);
+  assert.equal(matchesDailyOutput(frozen, {...edition, seed:'24'}), false);
+  assert.equal(matchesDailyOutput(frozen, undefined), false);
+  assert.ok(matchesDailyOutput({...frozen, config:{generation:{tracks:[5,13]}}}, {...edition, engine_hash:undefined}));
+});
 test('reserve the exact engine tag and draft before audio, then apply the finished title',async t=>{
   const calls=[];
   let tag, draft;

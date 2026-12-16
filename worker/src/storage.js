@@ -60,6 +60,7 @@ export class GitHubBucket {
     return {repo: this.env.STORAGE_REPOSITORY, tag, name: digest, public: false};
   }
   async release(location) {
+    if (location.public) throw new StorageError('Public storage writes disabled.',410);
     if (!location.public) await this.verifyPrivate();
     const key = `object-release:${location.repo}:${location.tag}`;
     let record = await this.store.get(key); if (record) return record;

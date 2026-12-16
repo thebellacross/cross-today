@@ -5,7 +5,7 @@ import release from '../../engine-release.json';
 import {publicScore,publicProvenance,editionTitles} from '../../web/public-data.js';
 import {purposefulTitles,titleHistory} from './listener-titles.js';
 import {GitHubBucket, reserveWrite} from './storage.js';
-import {matchesDailyOutput, prepareEdition, titleEdition} from './edition-release.js';
+import {matchesDailyOutput} from './edition-release.js';
 import {localClock,validDay,plan,retryable,safeHash,safeAsset,mime,eligibleForCleanup} from './logic.js';
 
 const encoder=new TextEncoder();
@@ -67,10 +67,8 @@ export default {
   async fetch(request,env) {
     const url=new URL(request.url),path=url.pathname;const stub=env.COORDINATOR.get(env.COORDINATOR.idFromName('owner'));
     try {
-      if(path.startsWith('/public/')||path.startsWith('/media/')||path.startsWith('/selected/')||path.startsWith('/catalog/')) {
-        if(request.method==='OPTIONS')return cors(new Response(null,{status:204}));
-        if(!['GET','HEAD'].includes(request.method))return cors(json({error:'Method not allowed'},405));
-        return cors(await stub.fetch(request));
+      if (/^\/(?:public|media|catalog|selected)(?:\/|$)/.test(path)) {
+        return new Response(null,{status:410,headers:{'Cache-Control':'no-store'}});
       }
       if(path.startsWith('/api/')) {
         const origin=request.headers.get('Origin');
@@ -85,9 +83,8 @@ export default {
         return stub.fetch(request);
       }
       // The owner manages this project through conversation; there is no dashboard.
-      if(['/', '/admin', '/admin/', '/admin.html'].includes(path))return new Response(null,{status:302,headers:{Location:defaults.site_url,'Cache-Control':'no-store'}});
-      if(path!=='/artist.json'&&!path.startsWith('/assets/artist/'))return new Response('Not found',{status:404});
-      return secured(await env.ASSETS.fetch(new Request(url,request)));
+      if(['/', '/admin', '/admin/', '/admin.html'].includes(path))return new Response(null,{status:302,headers:{Location:'https://bycross.xyz/mixer','Cache-Control':'no-store'}});
+      return new Response(null,{status:404});
     } catch (error) { return json({error:error.publicMessage||'The service could not complete this request. Previous published audio is unchanged.'},error.status||500,error.retryAfter?{'Retry-After':String(error.retryAfter)}:{}); }
   },
   async scheduled(controller,env,ctx) {
@@ -157,16 +154,11 @@ export class Coordinator {
   async list(prefix){return [...(await this.store.list({prefix})).values()];}
   async dispatch(mode,jobId) {
     const job=await this.store.get('job:'+jobId);const ref=mode==='studio'?(await this.store.get('studio-task:'+jobId))?.config?.engine_ref||'main':mode==='render'?(job?.config?.engine_ref||'main'):'main';
-    if(mode==='render' && job && [release.engine_ref,release.previous_ref].includes(ref) && !job.release_draft) {
-      const draftId=await prepareEdition(this,job);
-      await this.atomic(async()=>{
-        const current=await this.store.get('job:'+jobId);
-        if(current.config.engine_ref!==ref)throw new PublicError('Edition version changed.',409);
-        current.release_draft=draftId;current.render_limit=1;await this.store.put('job:'+jobId,current);
-      });
-    }
+    if (mode==='render' && (!job || ref!==release.engine_ref || job.config.engine_sha256==null))
+      throw new PublicError('Unverified daily runtime.',409);
+    if (!['render','publish','studio'].includes(mode)) throw new PublicError('Legacy transport retired.',410);
     const workflow=mode==='studio'?'listening.yml':'daily.yml';
-    const payload=mode==='studio'?{ref:'main',inputs:{job:jobId,engine_ref:ref}}:{ref,inputs:{mode,job:jobId}};
+    const payload=mode==='studio'?{ref:'main',inputs:{job:jobId,engine_ref:ref}}:{ref:'delivery-mixer-1',inputs:{mode,job:jobId}};
     const r=await fetch(`https://api.github.com/repos/${this.env.GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches`,{method:'POST',headers:{Authorization:`Bearer ${this.env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','User-Agent':'cross-today','Content-Type':'application/json'},body:JSON.stringify(payload)});
     if(!r.ok)throw new Error('GitHub dispatch failed');
   }
@@ -186,7 +178,7 @@ export class Coordinator {
         const number=(await this.store.get('next-number'))??config.series.first_number;
         const seed=String(BigInt('0x'+crypto.randomUUID().replaceAll('-','').slice(0,15)));
         const odds=Math.max(1,config.series.last_odds+1-number);const endDraw=crypto.getRandomValues(new Uint32Array(1))[0]/2**32;
-        j={id:jobId,day,number,seed,config,title_history:titleHistory(await this.list('job:'),day).counts,preference:await preferenceSnapshot(this),final_decision:config.series.random_end&&endDraw<1/odds,sources:sources.map(({hash,name,tags,extension,bytes})=>({hash,name,tags,extension,bytes})),status:'queued',attempts:0,publish,created:now};
+        j={id:jobId,day,number,seed,config,render_limit:1,title_history:titleHistory(await this.list('job:'),day).counts,preference:await preferenceSnapshot(this),final_decision:config.series.random_end&&endDraw<1/odds,sources:sources.map(({hash,name,tags,extension,bytes})=>({hash,name,tags,extension,bytes})),status:'queued',attempts:0,publish,created:now};
         await this.store.put('next-number',number+1);
       }
       if(manual&&j.status==='failed'){j.attempts=0;j.retry_after=0;}
@@ -272,33 +264,8 @@ export class Coordinator {
       });
     }
     if(p==='/internal/title-history'&&method==='GET')return json(titleHistory(await this.list('job:')));
-    if(p==='/public/current'){const current=await this.store.get('current');return json(publicAlbum(current,origin),current?200:404);}
-    if(p.startsWith('/public/album/')){const jobId=p.slice('/public/album/'.length);if(!/^album-\d{4}-\d{2}-\d{2}$/.test(jobId))return json({error:'Not found'},404);const j=await this.store.get('job:'+jobId);return j?.status==='published'?json(publicAlbum(j.album,origin)):json({error:'Edition unavailable'},404);}
-    if(p==='/public/catalog')return json((await this.list('catalog:')).sort((a,b)=>b.day.localeCompare(a.day)).map(c=>({...editionTitles(c),cover:`${origin}/catalog/${c.id}/cover-small.jpg`})));
-    if(p==='/public/selected')return json((await this.list('selection:')).filter(x=>x.status==='ready').map(x=>({id:x.id,title:x.track.title,duration:x.track.duration,src:`${origin}/selected/${x.id}/track.mp3`,wav:`${origin}/selected/${x.id}/track.wav?download=1`,cover:`${origin}/selected/${x.id}/cover.png`})));
     let match;
-    if((match=p.match(/^\/catalog\/(album-\d{4}-\d{2}-\d{2})\/(cover-small\.jpg)$/)))return serveObject(this.permanent,`catalog/${match[1]}/${match[2]}`,request,match[2]);
-    if((match=p.match(/^\/selected\/([0-9a-f-]{36})\/(track\.(?:mp3|wav)|cover\.png)$/))) {
-      const selection=await this.store.get('selection:'+match[1]);if(selection?.status!=='ready')return json({error:'Not found'},404);
-      const response=await serveObject(this.permanent,`selected/${match[1]}/${match[2]}`,request,match[2]);if(url.searchParams.get('download')==='1')response.headers.set('Content-Disposition',`attachment; filename="${match[2]}"`);return response;
-    }
-    if((match=p.match(/^\/media\/(album-\d{4}-\d{2}-\d{2})\/([^/]+)$/))) {
-      const [,jobId,name]=match;const j=await this.store.get('job:'+jobId);
-      if(j?.status!=='published'||!safeAsset(name)||!j.album?.assets[name])return json({error:'This daily edition is no longer available.'},404);
-      if(['score.json','provenance.json'].includes(name)){
-        const source=await fetch(`https://github.com/${this.env.GITHUB_REPOSITORY}/releases/download/${jobId}/${name}`);
-        if(!source.ok)return json({error:'Listening notes unavailable'},502);
-        const data=await source.json(),album=editionTitles(j.album);
-        const response=json(name==='score.json'?publicScore(data,album):publicProvenance(data,album));
-        return method==='HEAD'?new Response(null,response):response;
-      }
-      const range=request.headers.get('Range');if(range&&!/^bytes=\d*-\d*$/.test(range))return new Response(null,{status:416});
-      const r=await fetch(`https://github.com/${this.env.GITHUB_REPOSITORY}/releases/download/${jobId}/${name}`,{method,headers:range?{Range:range}:{},redirect:'follow'});
-      if(!r.ok)return new Response(null,{status:r.status===416?416:r.status===404?404:502,headers:r.status===416?{'Content-Range':r.headers.get('Content-Range')||''}:{}});
-      const h=new Headers({'Content-Type':mime(name),'Accept-Ranges':'bytes','Cache-Control':'public,max-age=300'});for(const k of ['Content-Length','Content-Range','ETag','Last-Modified'])if(r.headers.has(k))h.set(k,r.headers.get(k));
-      if(name.endsWith('.zip')||url.searchParams.get('download')==='1')h.set('Content-Disposition',`attachment; filename="${name}"`);
-      return new Response(method==='HEAD'?null:r.body,{status:r.status,headers:h});
-    }
+    if (/^\/(?:public|media|catalog|selected)(?:\/|$)/.test(p)) return json({error:'Retired'},410);
     if(p==='/api/storage-status'&&method==='GET'){
       const recent=(await this.store.get('github-writes')||[]).filter(t=>t>Date.now()-3600000);
       return json({backend:this.env.STORAGE_BACKEND||'r2',writes_last_hour:recent.length,write_limit:440,retry_at:recent.length>=440?recent[0]+3600000:null});
@@ -323,7 +290,6 @@ export class Coordinator {
       const job=await this.store.get('job:'+jobId), cfg=await this.config();
       if(job?.status!=='failed'||job.album)throw new PublicError('Expected an unpublished, failed edition.',409);
       if(request.local_run && !/^local-[a-f0-9-]{36}$/.test(request.local_run))throw new PublicError('Invalid recovery run.',400);
-      const draftId=[release.engine_ref,release.previous_ref].includes(cfg.engine_ref) ? await prepareEdition(this,{...job,config:cfg}) : null;
       const repaired=await this.atomic(async()=>{
         const j=await this.store.get('job:'+jobId);
         if(j?.status!=='failed'||j.album||(await this.config()).engine_ref!==cfg.engine_ref)throw new PublicError('Edition changed.',409);
@@ -335,8 +301,8 @@ export class Coordinator {
         j.config.generation.track_count_weights=structuredClone(cfg.generation.track_count_weights);
         if(cfg.generation.relationship_lab)j.config.generation.relationship_lab=cfg.generation.relationship_lab;
         else delete j.config.generation.relationship_lab;
-        j.release_draft=draftId;j.attempts=0;j.run=null;j.lease_until=0;j.retry_after=0;
-        if(draftId)j.render_limit=1;
+        delete j.release_draft;j.attempts=0;j.run=null;j.lease_until=0;j.retry_after=0;
+        j.render_limit=1;
         if(request.local_run){
           j.status='rendering';j.run=request.local_run;j.attempts=1;j.render_limit=1;j.publish=true;
           j.lease_until=Date.now()+j.config.schedule.lease_minutes*60000;
@@ -388,47 +354,23 @@ export class Coordinator {
     if((match=p.match(/^\/api\/sources\/([0-9a-f]{64})$/))&&method==='PUT') {
       const b=await body();await this.atomic(async()=>{const s=await this.store.get('source:'+match[1]);if(!s)return;if(typeof b.enabled==='boolean')s.enabled=b.enabled;if(Array.isArray(b.tags))s.tags=b.tags.map(x=>String(x).slice(0,60)).slice(0,20);await this.store.put('source:'+match[1],s);});return json({ok:true});
     }
-    if(p==='/api/select'&&method==='POST') {
-      const b=await body();if(!/^album-\d{4}-\d{2}-\d{2}$/.test(b.album)||!Number.isInteger(b.track))return json({error:'Invalid selection'},400);
-      let selection=await this.atomic(async()=>{
-        const old=(await this.list('selection:')).find(s=>s.album===b.album&&s.track.n===b.track);if(old)return old;
-        const j=await this.store.get('job:'+b.album);if(j?.status!=='published')throw new PublicError('Album unavailable',409);
-        const track=j.album.tracks.find(t=>t.n===b.track);if(!track)throw new PublicError('Unknown track');
-        const cfg=await this.config(),bytes=[track.wav,track.src,'cover.png','provenance.json','credits.txt'].reduce((n,k)=>n+(j.album.assets[k]?.bytes||0),0);
-        const retained=(await this.list('selection:')).reduce((n,s)=>n+(s.bytes||0),0);if(retained+bytes>(cfg.storage?.max_selected_bytes||10*1024**3))throw new PublicError('已达到免费方案的 Selected 项目上限；已保存的曲目仍可播放。',409);
-        const s={id:id(),album:b.album,track,bytes,status:'queued',note:String(b.note||'').slice(0,4000),revision:0,created:Date.now()};await this.store.put('selection:'+s.id,s);return s;
-      });
-      return json(await this.dispatchSaved('selection',selection.id,true));
-    }
-    if((match=p.match(/^\/api\/selections\/([0-9a-f-]{36})$/))&&method==='PUT'){const b=await body();return this.atomic(async()=>{const s=await this.store.get('selection:'+match[1]);if(!s)return json({error:'Unknown selection'},404);if(b.revision!==(s.revision||0))return json({error:'This note changed in another session. Refresh before saving.'},409);s.note=String(b.note||'').slice(0,4000);s.revision=(s.revision||0)+1;await this.store.put('selection:'+s.id,s);return json(s);});}
-    if(p==='/api/playlist'&&method==='PUT') {
-      const b=await body();return this.atomic(async()=>{const prior=await this.store.get('playlist')||{revision:0};if(prior.revision!==b.revision)return json({error:'The selection changed in another session. Refresh and try again.'},409);
-        const available=new Set((await this.list('selection:')).filter(x=>x.status==='ready').map(x=>x.id));if(!Array.isArray(b.order)||new Set(b.order).size!==b.order.length||b.order.some(k=>!available.has(k)))return json({error:'Unknown selected track'},400);
-        const next={order:b.order,notes:String(b.notes||'').slice(0,10000),title:String(b.title||'').slice(0,180),revision:prior.revision+1};if(JSON.stringify([prior.order,prior.notes,prior.title])===JSON.stringify([next.order,next.notes,next.title]))return json(prior);await this.store.put('playlist',next);return json(next);});
-    }
-    if(p==='/api/export'&&method==='POST') {const e=await this.atomic(async()=>{const playlist=await this.store.get('playlist');if(!playlist?.order.length)throw new PublicError('Choose and order tracks first');const selections=await Promise.all(playlist.order.map(k=>this.store.get('selection:'+k)));const volume_bytes=(await this.config()).storage?.export_volume_bytes||1024**3;const fingerprint=await hash(encoder.encode(JSON.stringify({playlist,volume_bytes,notes:selections.map(s=>[s.id,s.revision||0])})));const existing=(await this.list('export:')).find(x=>x.fingerprint===fingerprint);if(existing)return existing;const e={id:id(),playlist,selections,volume_bytes,fingerprint,status:'queued',created:Date.now()};await this.store.put('export:'+e.id,e);return e;});return json(await this.dispatchSaved('export',e.id,true));}
-    if((match=p.match(/^\/api\/exports\/([0-9a-f-]{36})\/retry$/))&&method==='POST')return json(await this.dispatchSaved('export',match[1],true));
-    if((match=p.match(/^\/api\/exports\/([0-9a-f-]{36})$/))) {const e=await this.store.get('export:'+match[1]);if(!e)return json({error:'Not found'},404);if(url.searchParams.has('download')&&e.status==='ready'){const name=url.searchParams.get('file')||'release.zip';if(!(e.files||['release.zip']).includes(name))return json({error:'Unknown volume'},404);const r=await privateObject(this.permanent,`exports/${e.id}/${name}`,request,name);r.headers.set('Content-Disposition',`attachment; filename="${name}"`);return r;}return json(e);}
+    if (p==='/api/select'||p.startsWith('/api/selection')||p.startsWith('/api/export'))
+      return json({error:'Legacy transport retired'},410);
     if(p==='/internal/tick'&&method==='POST') {
       // Initial bulk import finishes before the first owner-triggered generation activates the clock.
       await queuePreparation(this);
       if(!await this.store.get('activated'))return json({ok:true,waiting:'Complete the initial import and generate once to activate daily publication.'});
       const cfg=await this.config(),input=await body();const now=new Date(input.now||Date.now());let errors=[];
       for(const todo of plan(now,cfg,await this.store.get('current'),await this.store.get('ended')))try{await this.ensure(todo.day,todo.publish);}catch(e){errors.push(e.message);}
-      for(const kind of ['selection','export'])for(const t of await this.list(kind+':'))if(t.status!=='ready')await this.dispatchSaved(kind,t.id);
       for(const t of await this.list('studio-task:'))if(t.status!=='ready')await dispatchStudio(this,t.id);
       await this.store.put('last-tick',{time:now.toISOString(),errors});return json({ok:!errors.length,errors});
     }
     if((match=p.match(/^\/internal\/jobs\/(album-\d{4}-\d{2}-\d{2})\/(claim|ready|publish|failed)$/))&&method==='POST') {
       const [,jobId,action]=match,b=await body();
       if(action==='failed'){await this.fail(jobId,'Generation failed. Retry uses the saved materials and seed. See the Actions run status.',b.run);return json({ok:true});}
-      if(action==='ready'){
-        const j=await this.store.get('job:'+jobId);
-        if(j?.release_draft){
-          if(b.run!==j.run||!matchesDailyOutput(j,b.album)||typeof b.album.title!=='string')return json({error:'Invalid ready transition'},409);
-          await titleEdition(this,j.release_draft,j.id,b.album);
-        }
-      }
+      if(action==='ready' && (b.album?.delivery?.version!==1 || !safeHash(b.album.delivery.sha256)
+          || !Number.isSafeInteger(b.album.delivery.objects) || b.album.delivery.objects<14
+          || Object.keys(b.album.downloads||{}).length)) return json({error:'Missing verified private delivery'},409);
       return this.atomic(async()=>{
         const j=await this.store.get('job:'+jobId);if(!j)return json({error:'Unknown job'},404);
         if(action==='claim') {
@@ -440,12 +382,12 @@ export class Coordinator {
         }
         if(b.run!==j.run)return json({error:'Run lease mismatch'},409);
         if(action==='ready') {
-          if(!matchesDailyOutput(j,b.album))return json({error:'Edition does not match its saved job'},409);
+          if(j.status!=='rendering'||!matchesDailyOutput(j,b.album))return json({error:'Edition does not match its saved job'},409);
           j.album=b.album;j.status='ready';j.lease_until=0;delete j.error;await this.store.put('job:'+jobId,j);return json({ok:true,publish:j.publish});
         }
         if(action==='publish') {
           if(j.status==='published')return json({ok:true});
-          if(j.status!=='ready')return json({error:'Assets are not ready'},409);
+          if(j.status!=='ready'||j.album?.delivery?.version!==1)return json({error:'Assets are not ready'},409);
           const current=await this.store.get('current');if(current&&current.day>j.day)return json({error:'Cannot replace a newer edition'},409);
           j.status='published';j.published=Date.now();j.final=j.album.final;delete j.error;
           await this.store.put('job:'+jobId,j);await this.store.put('current',j.album);

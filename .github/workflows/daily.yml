@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [tick, render, publish, select, export, cleanup, studio]
+        options: [tick, render, publish, verify]
         default: tick
         required: true
       job:
@@ -13,7 +13,7 @@ on:
   schedule:
     - cron: '7,37 * * * *'
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: bellacross-${{ inputs.mode == 'tick' && 'clock' || inputs.job || 'clock' }}
   cancel-in-progress: false
@@ -31,12 +31,28 @@ jobs:
       - name: Install pinned rendering dependencies
         run: python -m pip install -r requirements.txt
       - name: Verify the selected runtime
-        if: inputs.mode == 'render' || inputs.mode == 'studio'
+        if: inputs.mode == 'render' || inputs.mode == 'publish' || inputs.mode == 'verify'
         env:
           STORAGE_REPOSITORY: ${{ secrets.STORAGE_REPOSITORY }}
           STORAGE_TOKEN: ${{ secrets.STORAGE_TOKEN }}
         run: python scripts/load_runtime.py .
-      - name: Run durable task
+      - name: Install authenticated delivery code
+        if: inputs.mode == 'render' || inputs.mode == 'publish' || inputs.mode == 'verify'
+        env:
+          STORAGE_REPOSITORY: ${{ secrets.STORAGE_REPOSITORY }}
+          STORAGE_TOKEN: ${{ secrets.STORAGE_TOKEN }}
+        run: |
+          python -m pip install cryptography==51.0.1 boto3==1.45.1
+          python scripts/load_delivery.py
+      - name: Clock only
+        if: inputs.mode == 'tick' || github.event_name == 'schedule'
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          RUN_TOKEN: ${{ secrets.RUN_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m music.cloud tick
+      - name: Run verified delivery
+        if: inputs.mode == 'render' || inputs.mode == 'publish' || inputs.mode == 'verify'
         env:
           WORKER_URL: ${{ vars.WORKER_URL }}
           RUN_TOKEN: ${{ secrets.RUN_TOKEN }}
@@ -45,4 +61,17 @@ jobs:
           STORAGE_TOKEN: ${{ secrets.STORAGE_TOKEN }}
           MODE: ${{ inputs.mode || 'tick' }}
           JOB: ${{ inputs.job }}
-        run: python -m music.cloud "$MODE" --job "$JOB"
+          MIXER_CF_ACCOUNT: ${{ secrets.MIXER_CF_ACCOUNT }}
+          MIXER_INBOX_ID: ${{ secrets.MIXER_INBOX_ID }}
+          MIXER_INBOX_KEY: ${{ secrets.MIXER_INBOX_KEY }}
+          MIXER_PLAY_ID: ${{ secrets.MIXER_PLAY_ID }}
+          MIXER_PLAY_KEY: ${{ secrets.MIXER_PLAY_KEY }}
+          MIXER_RECEIVER_PUBLIC: ${{ secrets.MIXER_RECEIVER_PUBLIC }}
+          MIXER_ENABLE_DELIVERY: bycross.xyz/mixer
+          PYTHONPATH: .delivery:.
+        run: |
+          if [ "$MODE" = verify ]; then
+            python scripts/verify_delivery.py
+          else
+            python .delivery/boundary.py "$MODE" --job "$JOB"
+          fi
